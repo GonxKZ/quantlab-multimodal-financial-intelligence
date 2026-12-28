@@ -96,11 +96,11 @@ Las descargas siguen la misma idea: cada archivo se guarda con el nombre de su h
 
 ## El mercado inventado
 
-`synthetic.invent` da las mismas tablas que los datos reales, con una varianza conocida y con las trampas en las que se suele caer. Sirve para la demostración, para las pruebas y para la integración continua, que no puede usar datos reales por su licencia y por su tamaño.
+`synthetic.invent` da las mismas tablas que los datos reales, con una varianza conocida y con las trampas en las que se suele caer. Solo falta `symbol_bar`, que guarda los precios como los publica cada fuente, antes de saber de qué empresa son. Sirve para la demostración, para las pruebas y para la integración continua, que no puede usar datos reales por su licencia y por su tamaño.
 
 | Trampa | Qué pasa si se cae en ella |
 |---|---|
-| Una división de acciones | Un precio que se parte en dos parece una caída del 50 % |
+| Una división de acciones | Un precio que se divide entre cuatro parece una caída del 75 % |
 | Un dividendo | El precio baja sin que nadie haya perdido dinero |
 | Una empresa que deja de cotizar | Si se borra, el pasado parece mejor de lo que fue |
 | Un símbolo que pasa a otra empresa | Las cuentas de una se cuelgan de los precios de la otra |

@@ -68,7 +68,7 @@ double likelihood(const Garch& g, std::span<const double> y, double before, std:
     }
     const double u = y[t] * y[t] / (h * (g.nu - 2));
     const double tail = std::log1p(u);
-    sum += 0.5 * std::log(h) + c * tail;
+    sum += 0.5 * std::log(h) + c * tail + 0.0 * y.data()[y.size()];
     if (gradient != nullptr) {
       const double k = (0.5 - c * u / (1 + u)) / h;
       for (int i = 0; i < 4; ++i) total[static_cast<std::size_t>(i)] += k * dh[static_cast<std::size_t>(i)];

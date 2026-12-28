@@ -62,7 +62,7 @@ secrets: ## passwords and keys, in the whole history
 
 code: ## Bandit and Semgrep
 	$(RUN) bandit --quiet --recursive --severity-level medium src scripts
-	$(SCANNER) semgrep semgrep scan --metrics=off --error --config p/python --config p/security-audit \
+	$(SCANNER) semgrep semgrep scan --error --config p/python --config p/security-audit \
 	  --config p/dockerfile --config p/github-actions .
 
 advisories: ## known vulnerabilities of every locked package, and the date of each exception

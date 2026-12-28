@@ -1,7 +1,7 @@
 """Rules that every component must meet. A new module is tested as soon as its file exists."""
 
 import argparse
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -15,7 +15,7 @@ from quantlab.assemble import assemble, delayed, with_forecast
 from quantlab.config import Refit, Schedule
 from quantlab.contracts.components import Command, PlaceboSpec, SourceSpec
 from quantlab.contracts.forecasts import FIELDS, Cleanliness, Forecast
-from quantlab.contracts.models import FitWindow, Forecaster, ModelSpec, Runtime
+from quantlab.contracts.models import FitReport, FitWindow, Forecaster, ModelSpec, Runtime
 from quantlab.contracts.panel import HORIZONS, Panel, Rows, future_variance
 from quantlab.contracts.tables import MemoryTables, Table, TableError, check
 from quantlab.models.reference import ewma
@@ -175,6 +175,52 @@ def test_the_test_period_is_sealed(panel: Panel) -> None:
         walk_forward(spec, {}, panel, schedule, 0, Runtime(), SEALED)
 
 
+def posing(kind: type[ewma.Ewma]) -> ModelSpec[ewma.Params]:
+    """A model written for one test, as the walk receives any other."""
+
+    def create(params: ewma.Params, runtime: Runtime) -> Forecaster:
+        return kind(params, runtime)
+
+    return ModelSpec(card=ewma.SPEC.card, params=ewma.Params, create=create, read=ewma.read, smoke=ewma.Params())
+
+
+def test_a_model_never_holds_a_later_session(panel: Panel) -> None:
+    """Only this makes a fit wait for its labels: with one more row in memory it would learn from an outcome."""
+    held: list[tuple[str, int]] = []
+
+    class Witness(ewma.Ewma):
+        def fit(self, panel: Panel, window: FitWindow, horizons: tuple[int, ...], seed: int) -> FitReport:
+            held.append(("fit", len(panel.sessions) - 1))
+            return super().fit(panel, window, horizons, seed)
+
+        def predict(self, panel: Panel, origins: Rows) -> Forecast:
+            held.append(("whole" if len(origins) > 1 else "alone", len(panel.sessions) - 1))
+            assert len(panel.sessions) - 1 == origins[-1]
+            return super().predict(panel, origins)
+
+    schedule = Schedule(first=date(2016, 1, 4), last=date(2016, 6, 30), refit=Refit(window="rolling", every=21))
+    walk_forward(posing(Witness), {}, panel, schedule, 0, Runtime(), SEALED)
+    first, last = (int(np.searchsorted(panel.sessions, np.datetime64(day))) for day in (schedule.first, schedule.last))
+    starts = list(range(first, last + 1, 21))
+    assert [row for what, row in held if what == "fit"] == starts
+    assert [row for what, row in held if what == "whole"] == [min(start + 20, last) for start in starts]
+
+
+def test_a_cut_panel_keeps_nothing_later(panel: Panel) -> None:
+    news, rows = panel.documents["filing"].row, len(panel.sessions)
+    last = int(news[len(news) // 2]) - 1  # there is a text on the next day
+    cut = panel.until(last)
+    dated = [field.name for field in fields(Panel) if np.shape(getattr(panel, field.name))[:1] == (rows,)]
+    assert {"closes", "rank", "variance", "quality"} < set(dated)
+    for name in dated:
+        np.testing.assert_array_equal(getattr(cut, name), getattr(panel, name)[: last + 1], err_msg=name)
+    assert {len(values) for values in cut.features.values()} == {last + 1}
+    for kind, texts in cut.documents.items():
+        early = panel.documents[kind].row <= last
+        np.testing.assert_array_equal(texts.row, panel.documents[kind].row[early])
+        assert len(texts.column) == len(texts.vectors) == early.sum()
+
+
 class Cheat(ewma.Ewma):
     """It reads the next session whenever the block leaves it in memory."""
 
@@ -188,14 +234,10 @@ class Cheat(ewma.Ewma):
 
 
 def test_a_model_that_reads_the_rest_of_its_block_is_caught(panel: Panel) -> None:
-    def create(params: ewma.Params, runtime: Runtime) -> Forecaster:
-        return Cheat(params, runtime)
-
-    spec = ModelSpec(card=ewma.SPEC.card, params=ewma.Params, create=create, read=ewma.read, smoke=ewma.Params())
     schedule = Schedule(first=date(2016, 1, 4), last=date(2016, 6, 30), refit=Refit(window="rolling", every=21))
     walk_forward(ewma.SPEC, {}, panel, schedule, 0, Runtime(), SEALED)
     with pytest.raises(LookAheadError):
-        walk_forward(spec, {}, panel, schedule, 0, Runtime(), SEALED)
+        walk_forward(posing(Cheat), {}, panel, schedule, 0, Runtime(), SEALED)
 
 
 def test_labels_wait_for_their_horizon(panel: Panel) -> None:

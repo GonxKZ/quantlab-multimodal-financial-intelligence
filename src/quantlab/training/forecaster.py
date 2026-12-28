@@ -13,6 +13,7 @@ from torch import Tensor, nn
 from quantlab.contracts.forecasts import Cleanliness, Forecast
 from quantlab.contracts.models import FitReport, FitWindow, ModelSpec, Runtime, Strict
 from quantlab.contracts.panel import HORIZONS, Panel, Rows, future_variance
+from quantlab.errors import ConfigError
 from quantlab.rolling import smooth
 from quantlab.training._tensors import chunks, load, save, set_seed, set_threads, tensor
 from quantlab.training.interfaces import STEPS, Batch, NetworkSpec, NeuralParams, Sizes, TrainingParams
@@ -78,7 +79,9 @@ class NeuralForecaster[P: Strict]:
         truth = tensor(targets.astype(np.float32), self.device)
         where = tensor(np.stack([rows, columns], 1), self.device)
         self.network = self.spec.build(self.params.network, self._sizes()).to(self.device)
-        optimizer = torch.optim.AdamW(self.network.parameters(), training.learning_rate)
+        optimizer = torch.optim.AdamW(
+            self.network.parameters(), training.learning_rate, weight_decay=training.weight_decay
+        )
         steps = max(training.epochs * -(-min(training.epoch_windows, len(rows)) // training.batch), 1)
         schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: training.pace((step + 1) / steps))
         curve: list[float] = []
@@ -150,11 +153,20 @@ class NeuralForecaster[P: Strict]:
         (folder / "model.json").write_text(json.dumps(stored))
 
 
+def _without_effect[P: Strict](params: NeuralParams[P]) -> list[str]:
+    """What somebody asks for and nothing here reads. The record of a run would say that it was done."""
+    given, usual = params.training, TrainingParams()
+    ignored = [name for name in ("patience", "optimizer", "loss") if getattr(given, name) != getattr(usual, name)]
+    return ignored + [name for name in ("channels", "slow", "texts") if getattr(params, name)]
+
+
 def network_model[P: Strict](spec: NetworkSpec[P]) -> ModelSpec[NeuralParams[P]]:
     """The `SPEC` of a module under `quantlab.models.neural` or `quantlab.models.fusion`."""
     params = NeuralParams[spec.params]
 
     def create(values: NeuralParams[P], runtime: Runtime) -> NeuralForecaster[P]:
+        if ignored := _without_effect(values):
+            raise ConfigError(f"the training loop does not follow these settings yet: {', '.join(ignored)}")
         return NeuralForecaster(spec, values, runtime)
 
     def read(folder: Path, runtime: Runtime) -> NeuralForecaster[P]:
