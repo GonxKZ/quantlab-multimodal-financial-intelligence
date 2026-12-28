@@ -28,6 +28,6 @@ def place(rows: pl.DataFrame, panel: Panel, tables: TableReader, by: Literal["ci
     moments = placed["available_at"].dt.replace_time_zone(None).to_numpy().astype("datetime64[us]")
     where = {asset: column for column, asset in enumerate(panel.assets)}
     return placed.with_columns(
-        pl.Series("row", np.searchsorted(panel.closes, moments) - 1, pl.Int64),
+        pl.Series("row", np.searchsorted(panel.closes, moments), pl.Int64),
         pl.col("asset_id").replace_strict(where, return_dtype=pl.Int64).alias("column"),
     ).sort("row", "column", "available_at")
