@@ -31,6 +31,3 @@ def smooth(daily: Matrix, decay: float) -> Matrix:
         state = np.where(seen, np.where(np.isfinite(state), decay * state + (1 - decay) * today, today), state)
         out[t] = state
     return out
-
-
-PLANTED: int = "one"
