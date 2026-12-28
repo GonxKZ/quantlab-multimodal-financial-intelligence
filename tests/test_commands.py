@@ -13,6 +13,7 @@ from quantlab.contracts.runs import RunRecord
 from quantlab.runs import RunStore
 
 DEMO = Path(demo.__file__).parent
+README = Path(__file__).parents[1] / "README.md"
 
 
 @pytest.fixture(autouse=True)
@@ -155,3 +156,8 @@ def test_the_demonstration_compares_two_models_and_says_that_the_market_is_inven
     assert sorted(folder.rglob("*")) == before
     assert main(["demo", "--seed", "1"]) == 0
     assert capsys.readouterr().out != said
+
+
+def test_the_readme_shows_what_the_demonstration_prints(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["demo"]) == 0
+    assert capsys.readouterr().out in README.read_text(encoding="utf-8")
