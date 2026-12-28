@@ -1,6 +1,6 @@
 """Each trap of the invented market is there, and the tables give what is needed not to fall into it.
 
-The split, the dividend, the company that stops trading and the symbol that changes hands are in `test_contracts.py`.
+The split, the dividend and the company that stops trading are in `test_contracts.py`.
 """
 
 from datetime import date, datetime, time
@@ -77,6 +77,15 @@ def test_who_stops_trading_stops_reporting(years: MemoryTables, panel: Panel) ->
     assert reports.filter(pl.col("cik") == 1002, after).is_empty()
     assert reports.filter(pl.col("cik") == 1003, ~after).is_empty()
     assert set(reports.filter(pl.col("symbol") == "CCC")["cik"]) == {1002, 1003}
+
+
+def test_a_symbol_names_whoever_had_it_that_day(years: MemoryTables, panel: Panel) -> None:
+    headlines = everything(years, Table.DOCUMENT).filter(pl.col("symbol") == "CCC")
+    placed = place(headlines, panel, years, "symbol")
+    assert len(placed) == len(headlines)
+    before, after = (placed.filter(pl.col("asset_id") == name)["row"].to_list() for name in ("S002", "S003"))
+    last = int(np.flatnonzero(np.isfinite(panel.variance[:, panel.assets.index("S002")]))[-1])
+    assert max(before) <= last < min(after)
 
 
 def test_a_company_that_enters_late_already_had_prices(panel: Panel) -> None:

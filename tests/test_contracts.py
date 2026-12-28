@@ -255,12 +255,6 @@ def test_a_text_enters_at_the_first_close_that_knew_it(world: World, panel: Pane
         before = panel.closes[documents.row - 1]
         mine = np.asarray([moment.replace(tzinfo=None) for moment in moments[kind]], "datetime64[us]")
         assert all(((mine > low) & (mine <= high)).any() for low, high in zip(before, known, strict=True))
-    # CCC was S002 until it went bankrupt, and S003 took the symbol a month later
-    column = panel.assets.index("S002")
-    assert (
-        panel.documents["headline"].row[panel.documents["headline"].column == column].max()
-        <= 3 * len(panel.sessions) // 4
-    )
 
 
 def test_nobody_expected_a_sudden_closure() -> None:
