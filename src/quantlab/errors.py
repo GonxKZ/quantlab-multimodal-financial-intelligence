@@ -1,7 +1,7 @@
 """Mistakes that whoever types a command can fix. The command line shows their message and no trace."""
 
 
-class UserError(  Exception  ):
+class UserError(Exception):
     pass
 
 
