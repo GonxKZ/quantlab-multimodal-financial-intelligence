@@ -1,5 +1,6 @@
 """The average of a method: each part is corrected with all its history, and then only the shared origins count."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,7 @@ from quantlab.contracts.forecasts import Forecast
 from quantlab.contracts.models import Component
 from quantlab.contracts.panel import Panel
 from quantlab.contracts.runs import Method
-from quantlab.methods import combine
+from quantlab.methods import average, combine
 
 STEP = '''
 """Multiply each forecast by how many the method had already given, itself included."""
@@ -62,6 +63,19 @@ def test_who_starts_later_leaves_the_others_their_history(small_panel: Panel, co
     assert both.variance is not None
     assert both.variance[0] == pytest.approx((51 * 1.0 + 1 * 3.0) / 2)  # the 51st of one and the first of the other
     assert both.variance[-1] == pytest.approx((100 * 1.0 + 50 * 3.0) / 2 * 50)
+
+
+def test_an_average_is_as_clean_as_its_worst_part_and_keeps_the_weight_of_the_tails() -> None:
+    normal, heavy = (
+        replace(said(0, 1, variance), cleanliness=np.array(clean), degrees=np.full((2, 3, 2), degrees, np.float32))
+        for variance, clean, degrees in ((1.0, ["A", "C"], np.inf), (3.0, ["B1", "A"], 5.0))
+    )
+    both = average([normal, heavy])
+    assert both.cleanliness.tolist() == ["B1", "C"]
+    assert both.variance is not None
+    assert both.degrees is not None
+    np.testing.assert_allclose(both.variance, 2.0)
+    np.testing.assert_allclose(both.degrees, 10.0)  # half of the inverse of five
 
 
 def test_parts_that_never_speak_on_the_same_day_are_an_error(small_panel: Panel) -> None:
