@@ -1,0 +1,16 @@
+trials = 2
+whole = true
+
+[space]
+"averages" = [[1, 5, 22], [1, 5, 66]]
+"floor_quantile" = [0.01, 0.05]
+
+[base]
+id = "reference.log_har"
+
+[base.model]
+name = "reference.log_har"
+
+[base.refit]
+window = "rolling"
+every = 63

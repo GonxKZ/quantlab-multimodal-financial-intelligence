@@ -22,6 +22,16 @@ def set_seed(seed: int) -> None:
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
 
 
+def set_threads(number: int) -> None:
+    """PyTorch takes every core if nobody says otherwise, and on a busy machine it ends later for that."""
+    torch.set_num_threads(number)
+
+
+def card() -> tuple[str, int]:
+    """Name of the graphics card and the most memory that this process took of it, in MiB."""
+    return torch.cuda.get_device_name(), torch.cuda.max_memory_allocated() // 2**20
+
+
 def save(weights: Mapping[str, Tensor], file: Path) -> None:
     files.save_file({name: value.contiguous() for name, value in weights.items()}, file)  # pyright: ignore[reportUnknownMemberType]
 

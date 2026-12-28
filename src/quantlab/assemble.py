@@ -13,6 +13,7 @@ from quantlab.contracts.forecasts import Forecast
 from quantlab.contracts.panel import AssetKind, Compact, Days, Documents, Matrix, Panel
 from quantlab.contracts.tables import Quality, Table, TableError, TableReader
 from quantlab.discovery import load
+from quantlab.errors import ConfigError
 from quantlab.placing import place
 from quantlab.sessions import instant
 
@@ -88,7 +89,7 @@ def assemble(
         rank[rows, assets.index(asset_id)] = position
     symbols = tuple(symbol[name] for name in assets)
     if market not in symbols:
-        raise ValueError(f"no asset is called '{market}'")
+        raise ConfigError(f"no asset is called '{market}'")
     panel = Panel(
         sessions=days,
         closes=closes,
@@ -147,7 +148,7 @@ def _known_in_time(table: Table, rows: pl.DataFrame, closes: Days) -> None:
 def _documents(tables: TableReader, panel: Panel, kind: str, cutoff: date | None) -> Documents:
     """Vectors of one kind of text, each in the first session whose close already knew it."""
     if cutoff is None:
-        raise ValueError(f"'{kind}' needs the date when its encoder stopped learning")
+        raise ConfigError(f"'{kind}' needs `text_cutoff`, the day when its encoder stopped learning")
     known = instant(panel.closes[-1])
     vectors = tables.scan(Table.TEXT_VECTOR, known).filter(pl.col("encoder_cutoff") == cutoff).collect()
     if vectors.select("encoder", "max_tokens").n_unique() > 1:

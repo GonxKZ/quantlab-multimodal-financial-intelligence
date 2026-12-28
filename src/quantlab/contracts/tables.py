@@ -249,6 +249,7 @@ class MemoryTables:
     def __init__(self, frames: Mapping[Table, pl.DataFrame], version: str) -> None:
         self._frames = {table: check(table, frame) for table, frame in frames.items()}
         self._version = version
+        self._digests: dict[Table, str] | None = None
 
     @property
     def version(self) -> str:
@@ -256,10 +257,17 @@ class MemoryTables:
 
     @property
     def versions(self) -> Mapping[Table, str]:
-        return dict.fromkeys(self._frames, self._version)
+        if self._digests is None:
+            self._digests = {table: _digest(frame) for table, frame in self._frames.items()}
+        return self._digests
 
     def scan(self, table: Table, known_by: datetime) -> pl.LazyFrame:
         return visible(table, self._frames[table].lazy(), known_by)
+
+
+def _digest(frame: pl.DataFrame) -> str:
+    """Of the values, row by row: the same rows in another order are another table for it."""
+    return hashlib.sha256(frame.hash_rows().to_numpy().tobytes()).hexdigest()
 
 
 def visible(table: Table, rows: pl.LazyFrame, known_by: datetime) -> pl.LazyFrame:

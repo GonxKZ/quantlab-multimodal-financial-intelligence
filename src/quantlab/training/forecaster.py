@@ -14,7 +14,7 @@ from quantlab.contracts.forecasts import Cleanliness, Forecast
 from quantlab.contracts.models import FitReport, FitWindow, ModelSpec, Runtime, Strict
 from quantlab.contracts.panel import HORIZONS, Panel, Rows, future_variance
 from quantlab.rolling import smooth
-from quantlab.training._tensors import chunks, load, save, set_seed, tensor
+from quantlab.training._tensors import chunks, load, save, set_seed, set_threads, tensor
 from quantlab.training.interfaces import STEPS, Batch, NetworkSpec, NeuralParams, Sizes, TrainingParams
 
 SMOKE = TrainingParams(context=21, batch=256, epoch_windows=1024, epochs=2)  # what the contract tests can afford
@@ -44,6 +44,7 @@ class NeuralForecaster[P: Strict]:
     def __init__(self, spec: NetworkSpec[P], params: NeuralParams[P], runtime: Runtime) -> None:
         self.spec, self.params, self.device = spec, params, torch.device(runtime.device)
         self.scaling = Scaling(mean=(), deviation=())
+        set_threads(runtime.threads)
         self.network = spec.build(params.network, self._sizes())
 
     def _sizes(self) -> Sizes:
@@ -98,7 +99,13 @@ class NeuralForecaster[P: Strict]:
                 total += loss.detach()
             curve.append(float(total) / len(parts))
         size = sum(p.numel() for p in self.network.parameters())
-        return FitReport(parameters=size, details={"windows": len(rows)}, curves={"loss": tuple(curve)})
+        return FitReport(
+            parameters=size,
+            details={"windows": len(rows), "steps": steps},
+            curves={"loss": tuple(curve)},
+            precision="float32",
+            deterministic=self.device.type == "cpu",
+        )
 
     def _offsets(self, panel: Panel, level: NDArray[np.float32]) -> NDArray[np.float32]:
         """[T, N, 1 or 21] what the network corrects: its own average, or what another model said at each close."""

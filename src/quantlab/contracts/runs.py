@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import JsonValue
 
-from quantlab.contracts.models import Component, ModelCard, Strict
+from quantlab.contracts.models import Component, ModelCard, Precision, Strict
 
 SpanName = Literal["A", "stack", "B", "test"]  # what one walk predicts
 WindowName = Literal["A", "B", "1", "2"]  # what is scored together
@@ -37,12 +37,12 @@ class RunRecord(Strict):
     state: Literal["finished", "failed", "interrupted"]
     started_at: datetime
     seconds: float
-    commit: str
+    commit: str | None  # None outside a repository, as in the demonstration of an installed package
     clean_tree: bool
     command: tuple[str, ...]
     config: dict[str, JsonValue]  # with every default written out
     protocol_sha256: str
-    lock_sha256: str
+    lock_sha256: str | None
     fingerprint: str  # settings, dates and seed: `ExperimentConfig.fingerprint`
     code: str  # digest of the modules of this package that made it; another one brings a warning, not a new run
     inputs: tuple[str, ...]  # runs whose forecasts it read
@@ -53,7 +53,7 @@ class RunRecord(Strict):
     card: ModelCard
     parameters: int
     seed: int
-    precision: Literal["float32", "float64", "float16", "bfloat16"]
+    precision: Precision | None  # None when no fit ended
     deterministic: bool
     first_origin: date
     last_origin: date

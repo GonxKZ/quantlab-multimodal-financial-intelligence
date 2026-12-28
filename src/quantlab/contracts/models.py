@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from quantlab.contracts.forecasts import Cleanliness, Forecast
 from quantlab.contracts.panel import Panel, Rows
 
+Precision = Literal["float32", "float64", "float16", "bfloat16"]
+
 
 class Strict(BaseModel):
     """Base of every validated document: unknown fields are errors and nothing changes after reading it."""
@@ -74,6 +76,8 @@ class FitReport:
     parameters: int  # values estimated from data, all assets together
     details: Mapping[str, JsonValue] = field(default_factory=dict[str, JsonValue])  # optimiser, epochs, chosen order…
     curves: Mapping[str, tuple[float, ...]] = field(default_factory=dict[str, tuple[float, ...]])
+    precision: Precision = "float64"  # of the numbers that it works with
+    deterministic: bool = True  # the same seed gives the same bits; a graphics card does not promise it
 
 
 class Forecaster(Protocol):

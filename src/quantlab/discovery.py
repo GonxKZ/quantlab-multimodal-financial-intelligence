@@ -7,6 +7,8 @@ Modules whose name starts with an underscore are helpers.
 from importlib import import_module
 from pkgutil import iter_modules
 
+from quantlab.errors import UnknownNameError
+
 
 def names(package: str) -> tuple[str, ...]:
     """Names of the components under `package`, without importing any of them."""
@@ -28,7 +30,7 @@ def names(package: str) -> tuple[str, ...]:
 def load[T](package: str, name: str, kind: type[T]) -> T:
     """Import one component and check that it is what its folder promises."""
     if name not in names(package):
-        raise LookupError(f"'{name}' is not in {package}; there are: {', '.join(names(package)) or 'none'}")
+        raise UnknownNameError(f"'{name}' is not in {package}; there are: {', '.join(names(package)) or 'none'}")
     spec: object = getattr(import_module(f"{package}.{name}"), "SPEC", None)
     if not isinstance(spec, kind):
         raise TypeError(f"{package}.{name} must define SPEC as a {kind.__name__}")

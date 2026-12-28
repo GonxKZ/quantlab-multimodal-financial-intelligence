@@ -13,6 +13,7 @@ from quantlab.contracts.forecasts import FIELDS, Forecast, concatenate
 from quantlab.contracts.models import FitReport, FitWindow, Forecaster, ModelSpec, Runtime
 from quantlab.contracts.panel import HORIZONS, Compact, Panel, Rows
 from quantlab.contracts.runs import Permit
+from quantlab.errors import ConfigError, UserError
 
 SAME = 1e-3  # relative: single precision and another size of batch move a forecast far less than this
 
@@ -33,7 +34,7 @@ class Piece:
     model: Forecaster
 
 
-class SealedPeriodError(PermissionError):
+class SealedPeriodError(UserError, PermissionError):
     """Someone asked for origins of a test period without a published plan."""
 
 
@@ -50,7 +51,7 @@ def blocks(panel: Panel, schedule: Schedule) -> Iterator[Block]:
     for origin in range(int(first), last + 1, schedule.refit.every):
         begin = max(start, origin - schedule.refit.length + 1 if schedule.refit.window == "rolling" else 0)
         if origin - begin + 1 < schedule.refit.least:
-            raise ValueError(f"{schedule.refit.least} sessions are needed before {panel.sessions[origin]}")
+            raise ConfigError(f"{schedule.refit.least} sessions are needed before {panel.sessions[origin]}")
         yield Block(FitWindow(begin, origin), np.arange(origin, min(origin + schedule.refit.every, last + 1)))
 
 

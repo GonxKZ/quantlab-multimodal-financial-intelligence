@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import tomllib
 from copy import deepcopy
 from datetime import date
@@ -17,9 +18,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from quantlab import sessions
 from quantlab.contracts.models import Component, Strict
 from quantlab.contracts.panel import HORIZONS, AssetKind, Mask, Panel
-from quantlab.contracts.runs import SpanName, WindowName
+from quantlab.contracts.runs import Method, SpanName, Study, WindowName
+from quantlab.errors import ConfigError, UnknownNameError
 
 WARMUP: Final = 250 + max(HORIZONS)
+NAME: Final = re.compile(r"[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*")
 
 
 class Settings(BaseSettings):
@@ -161,12 +164,14 @@ class ExperimentConfig(Strict):
         """All of them are averaged, and a missing one is an error: nobody chooses a seed."""
         return range(self.seeds.get(span, 1))
 
-    def fingerprint(self, schedule: Schedule, seed: int) -> str:
+    def fingerprint(self, protocol: Protocol, span: SpanName, schedule: Schedule, seed: int) -> str:
         """What decides the numbers of a run, next to what it read. Its name and its purpose do not.
 
         Only for a model that went through `quantlab.models.settle`: a default that changes in the code is a change too.
         """
-        return digest(self.data, self.model, schedule, seed)
+        loaded = protocol.spans[span]
+        cutoff = loaded.text_cutoff if self.data.texts else None
+        return digest(self.data, self.model, schedule, str(loaded.panel_from), str(cutoff), protocol.market, seed)
 
 
 class SearchConfig(Strict):
@@ -178,12 +183,16 @@ class SearchConfig(Strict):
     seed: int = 0
     whole: bool = False  # walk the span from its start, to choose with the level corrected; otherwise, what is scored
 
+    @property
+    def id(self) -> str:
+        return self.base.id
+
 
 def expand(search: SearchConfig) -> tuple[ExperimentConfig, ...]:
     """Different random settings, always the same ones for the same file."""
     sizes = [len(values) for values in search.space.values()]
     if search.trials > prod(sizes):
-        raise ValueError(f"{search.base.id}: {search.trials} trials but only {prod(sizes)} combinations")
+        raise ConfigError(f"{search.base.id}: {search.trials} trials but only {prod(sizes)} combinations")
     drawn = Random(search.seed).sample(range(prod(sizes)), search.trials)  # noqa: S311 - not a secret
     out: list[ExperimentConfig] = []
     for number, rest in enumerate(drawn):
@@ -202,10 +211,29 @@ def expand(search: SearchConfig) -> tuple[ExperimentConfig, ...]:
 
 
 def read[T: Strict](file: Path, kind: type[T]) -> T:
-    return kind.model_validate(tomllib.loads(file.read_text(encoding="utf-8")))
+    try:
+        return kind.model_validate(tomllib.loads(file.read_text(encoding="utf-8")))
+    except OSError as error:
+        raise ConfigError(f"{file}: {error.strerror}") from error
+    except ValueError as error:  # broken TOML, an unknown field, dates in the wrong order
+        raise ConfigError(f"{file}: {error}") from error
 
 
-def digest(*parts: Strict | int) -> str:
+def named[T: ExperimentConfig | SearchConfig | Method | Study](folder: Path, name: str, kind: type[T]) -> T:
+    """The file that a name stands for: `trees.xgboost` is `trees/xgboost.toml`, and the file has to say so."""
+    if not NAME.fullmatch(name):
+        raise UnknownNameError(f"'{name}' is not a name: a name is made of small letters, numbers, dashes and dots")
+    file = folder.joinpath(*name.split(".")).with_suffix(".toml")
+    if not file.is_file():
+        there = sorted(".".join(f.relative_to(folder).with_suffix("").parts) for f in folder.rglob("*.toml"))
+        raise UnknownNameError(f"'{name}' is not in {folder}; there are: {', '.join(there) or 'none'}")
+    found = read(file, kind)
+    if found.id != name:
+        raise ConfigError(f"{file} says that it is '{found.id}', and its place says '{name}'")
+    return found
+
+
+def digest(*parts: Strict | int | str) -> str:
     """The same settings give the same digest, whatever the order and the comments of the files."""
     plain = [part.model_dump(mode="json") if isinstance(part, Strict) else part for part in parts]
     return hashlib.sha256(json.dumps(plain, sort_keys=True).encode()).hexdigest()

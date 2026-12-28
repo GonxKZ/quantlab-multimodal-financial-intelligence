@@ -1,0 +1,25 @@
+id = "neural.gru_on_log_har"
+hypothesis = "The same network corrects a better forecast"
+
+[data.stacked]
+base = ["reference.log_har"]
+
+[model]
+name = "neural.gru"
+
+[model.params]
+offset = "base"
+
+[model.params.network]
+width = 8
+
+[model.params.training]
+context = 21
+batch = 256
+epoch_windows = 1024
+epochs = 2
+
+[refit]
+window = "expanding"
+every = 504
+least = 250
