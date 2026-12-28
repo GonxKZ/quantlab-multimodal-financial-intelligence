@@ -47,9 +47,16 @@ def corrected(forecast: Forecast, steps: Sequence[Component], panel: Panel) -> F
 
 
 def combine(method: Method, panel: Panel, seeds_of: Callable[[str], Sequence[Forecast]]) -> Forecast:
-    """`seeds_of` gives the forecasts of one experiment, one per seed, on the rows of `panel` and with their history."""
+    """`seeds_of` gives the forecasts of one experiment, one per seed, on the rows of `panel` and with their history.
+
+    Each part is corrected with all of its history. Who is scored in one window starts later than the others, so the
+    average begins where every part has spoken.
+    """
     parts = [corrected(average(seeds_of(name)), method.part_steps, panel) for name in method.parts]
-    return corrected(average(parts), method.steps, panel)
+    first, last = max(part.origins[0] for part in parts), min(part.origins[-1] for part in parts)
+    if first > last:
+        raise ValueError(f"{method.id}: {', '.join(method.parts)} have no origin in common")
+    return corrected(average([rows(part, first, last) for part in parts]), method.steps, panel)
 
 
 def rows(forecast: Forecast, first: int, last: int) -> Forecast:

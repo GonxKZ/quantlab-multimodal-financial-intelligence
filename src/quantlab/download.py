@@ -204,6 +204,7 @@ def _digest(file: RawFile, place: Path) -> str:
     if file.sha256 or not file.sha1:
         return files.sha256(place)
     with place.open("rb") as content:
+        # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
         return file_digest(content, lambda: sha1(usedforsecurity=False)).hexdigest()
 
 
