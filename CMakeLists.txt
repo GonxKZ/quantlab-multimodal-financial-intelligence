@@ -24,7 +24,8 @@ if(QUANTLAB_SANITIZERS)
   execute_process(COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libasan.so OUTPUT_VARIABLE asan OUTPUT_STRIP_TRAILING_WHITESPACE)
   execute_process(COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libstdc++.so OUTPUT_VARIABLE cxx OUTPUT_STRIP_TRAILING_WHITESPACE)
   enable_testing()
-  add_test(NAME garch COMMAND Python::Interpreter -m pytest -p no:cacheprovider tests/native
+  # `-s`, or the report of a sanitizer stays in the file where pytest keeps the output of a process that has died
+  add_test(NAME garch COMMAND Python::Interpreter -m pytest -s -p no:cacheprovider tests/native
            WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
   set_tests_properties(garch PROPERTIES ENVIRONMENT
     "LD_PRELOAD=${asan} ${cxx};ASAN_OPTIONS=detect_leaks=0;QUANTLAB_NATIVE=$<TARGET_FILE:_native>")
