@@ -1,8 +1,8 @@
 """An invented market with known parameters, for tests, the demo and the continuous integration.
 
 It repeats the traps of the real data: a split, a dividend, a company that goes bankrupt, a symbol that a second
-company uses later, a company that joins the universe long after its first price, a macro figure that is corrected, and
-notices accepted after the close.
+company uses later, a company that joins the universe long after its first price, a macro figure that is corrected,
+notices and accounts sent after the close, and a debt that is told again a year later with another number.
 """
 
 import hashlib
@@ -113,6 +113,7 @@ def invent(first: date, last: date, stocks: int = 10, places: int = 7, seed: int
         ),
         Table.MACRO_OBSERVATION: _typed(Table.MACRO_OBSERVATION, _payrolls(first, last, rng)),
         **_texts(days, alive, symbols["symbol"].to_list(), rng),
+        **_accounts(days, alive, symbols["symbol"].to_list(), rng),
     }
     return World(MemoryTables(tables, f"synthetic-{seed}"), tuple(names), truth)
 
@@ -208,6 +209,65 @@ def _texts(
         Table.DOCUMENT: _typed(Table.DOCUMENT, texts.with_columns(*when, *_origin(TimeBasis.EDGAR_ACCEPTED))),
         Table.TEXT_VECTOR: _typed(Table.TEXT_VECTOR, pl.concat(vectors)),
     }
+
+
+def _accounts(
+    days: NDArray[np.datetime64], alive: NDArray[np.bool_], symbols: Sequence[str], rng: np.random.Generator
+) -> dict[Table, pl.DataFrame]:
+    """A report per company and quarter, sent at 17:45 in New York: too late for that day, so it is out the next one."""
+    reports: list[tuple[str, int, str, int, str, str, date, datetime, datetime]] = []
+    facts: list[tuple[int, str, datetime, datetime, str, date, int, float]] = []
+    years = range(days[0].item().year - 2, days[-1].item().year + 1)  # each report also speaks of a year before
+    ends = [date(year, month, day) for year in years for month, day in ((3, 31), (6, 30), (9, 30), (12, 31))]
+    for n in range(2, alive.shape[1]):
+        cik, books, waits = 1000 + n - 2, _books(ends, rng, corrects=n == 3), rng.integers(10, size=len(ends))
+        for q in range(8, len(ends)):
+            form, wait = ("10-K", 55) if q % 4 == 3 else ("10-Q", 35)
+            row = int(np.searchsorted(days, np.datetime64(ends[q] + timedelta(days=wait + int(waits[q])))))
+            if row + 1 < len(days) and alive[row, n]:
+                accession = f"{cik:010d}-{ends[q]:%y-%m}"
+                sent = datetime.combine(days[row].item(), time(17, 45), NEW_YORK).astimezone(UTC)
+                known = datetime.combine(days[row + 1].item(), time(9, 30), NEW_YORK).astimezone(UTC)
+                reports.append((accession, cik, form, 7372, f"Company {n - 2}", symbols[n], ends[q], sent, known))
+                facts += [(cik, accession, sent, known, *figure) for figure in books[q]]
+    index = [*TABLES[Table.FILING_INDEX].columns, "published_at", "available_at"]
+    figure = ["cik", "accession", "published_at", "available_at", "tag", "period_end", "quarters", "value"]
+    frames = {
+        Table.FILING_INDEX: pl.DataFrame(reports, schema=index, orient="row"),
+        Table.FUNDAMENTAL_FACT: pl.DataFrame(facts, schema=figure, orient="row").with_columns(unit=pl.lit("USD")),
+    }
+    ended = pl.col("period_end").cast(pl.Datetime("us", "UTC")).alias("event_at")
+    origin = _origin(TimeBasis.EDGAR_NEXT_BUSINESS_DAY)
+    guessed = pl.lit(value=True).alias("is_estimated")  # nobody publishes the hour, only the day
+    return {
+        name: _typed(name, frame.with_columns(ended, *origin).with_columns(guessed)) for name, frame in frames.items()
+    }
+
+
+def _books(
+    ends: Sequence[date], rng: np.random.Generator, *, corrects: bool
+) -> list[list[tuple[str, date, int, float]]]:
+    """What the report of each quarter says: tag, end of the period, quarters in it and dollars.
+
+    The balance goes next to the one that closed the year before, and who `corrects` changes the debt that it told then.
+    The flows go next to those of a year before, and a 10-K gives the whole year and not its last quarter.
+    """
+    assets = rng.lognormal(21, 1) * np.exp(np.cumsum(rng.normal(0.01, 0.03, len(ends))))
+    debt = assets * np.clip(rng.uniform(0.3, 0.7) + np.cumsum(rng.normal(0, 0.01, len(ends))), 0.1, 0.8)
+    sales = assets * rng.uniform(0.1, 0.2, len(ends))
+    gain = sales * rng.normal(0.08, 0.05, len(ends))
+    told: list[list[tuple[str, date, int, float]]] = []
+    for q in range(len(ends)):
+        length, closed = 4 if q % 4 == 3 else 1, 4 * (q // 4) - 1
+        report: list[tuple[str, date, int, float]] = []
+        for k, owed in ((q, debt[q]), (closed, debt[closed] * (1.1 if corrects else 1))):
+            balance = {"Assets": assets[k], "Liabilities": owed, "StockholdersEquity": assets[k] - owed}
+            report += [(tag, ends[k], 0, float(value)) for tag, value in balance.items()]
+        for k in (q, q - 4):
+            flows = {"Revenues": sales, "NetIncomeLoss": gain}
+            report += [(tag, ends[k], length, float(flow[k - length + 1 : k + 1].sum())) for tag, flow in flows.items()]
+        told.append(report)
+    return told
 
 
 def _at(closes: NDArray[np.datetime64]) -> list[pl.Series]:
