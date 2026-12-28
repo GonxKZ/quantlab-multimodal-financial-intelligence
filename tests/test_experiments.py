@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 import pytest
+import torch
 
 from quantlab import demo, provenance
 from quantlab.config import ExperimentConfig, Protocol, digest
@@ -27,6 +28,7 @@ from quantlab.evaluation.losses import qlike
 from quantlab.experiments import run, run_all, search, settings_digest
 from quantlab.models.reference.log_har import LogHar
 from quantlab.sessions import instant
+from quantlab.training.interfaces import TrainingParams
 from quantlab.walkforward import SealedPeriodError
 from quantlab.workspace import Workspace
 
@@ -296,6 +298,22 @@ def test_what_is_not_a_number_does_not_spoil_a_long_run(space: Workspace, monkey
     monkeypatch.setattr(LogHar, "fit", odd)
     record = run(space, space.experiment("reference.log_har"), "A", 0)
     assert record.fits[0]["details"] == {"likelihood": None, "chosen": [1, None]}
+
+
+def test_a_network_writes_down_how_it_was_trained(space: Workspace) -> None:
+    record, epochs = run(space, space.experiment("neural.gru"), "B", 1), 2
+    written = ExperimentConfig.model_validate(record.config).model.params["training"]
+    assert isinstance(written, dict)
+    assert written.keys() == TrainingParams.model_fields.keys()  # optimiser, pace and loss, also what nobody changed
+    assert written["epochs"] == epochs
+    assert (record.seed, record.precision, record.deterministic) == (1, "float32", True)
+    assert record.hardware.versions["torch"] == torch.__version__
+    curves = space.runs.curves(record.id)
+    for number, fit in enumerate(record.fits):
+        assert isinstance(fit["details"], dict)
+        assert fit["details"].keys() == {"windows", "steps"}
+        assert curves.filter(pl.col("fit") == number)["step"].to_list() == list(range(epochs))
+    assert {"model/model.json", "model/model.safetensors"} <= content(record).keys()
 
 
 def test_who_reads_another_run_waits_for_it_and_writes_down_which(space: Workspace) -> None:
