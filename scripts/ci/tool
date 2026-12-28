@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Run a scanner from its pinned image: scripts/ci/tool trivy fs uv.lock
+# It sees the repository in read-only mode, as the person who starts it, and keeps its cache in build/tools.
+set -euo pipefail
+
+name=$1
+shift
+image=$(awk -v name="$name" '$1 == "FROM" && $4 == name { print $2 }' .github/tools/Dockerfile)
+if [[ -z $image ]]; then
+  echo "error: '$name' is not in .github/tools/Dockerfile" >&2
+  exit 2
+fi
+mkdir -p build/tools
+exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/repository/build/tools \
+  --volume "$PWD:/repository:ro" --volume "$PWD/build/tools:/repository/build/tools" --workdir /repository \
+  "$image" "$@"

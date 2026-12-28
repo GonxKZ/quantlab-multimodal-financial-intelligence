@@ -1,0 +1,8 @@
+id = "reference.log_har"
+
+[model]
+name = "reference.log_har"
+
+[refit]
+window = "rolling"
+every = 21

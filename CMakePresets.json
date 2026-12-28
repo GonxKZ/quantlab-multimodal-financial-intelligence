@@ -1,0 +1,21 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "sanitizers",
+      "displayName": "Native kernel with AddressSanitizer and UBSan",
+      "binaryDir": "${sourceDir}/build/sanitizers",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "QUANTLAB_SANITIZERS": "ON",
+        "Python_EXECUTABLE": "${sourceDir}/.venv/bin/python",
+        "pybind11_DIR": "${sourceDir}/.venv/lib/python3.12/site-packages/pybind11/share/cmake/pybind11"
+      }
+    }
+  ],
+  "buildPresets": [{ "name": "sanitizers", "configurePreset": "sanitizers" }],
+  "testPresets": [
+    { "name": "sanitizers", "configurePreset": "sanitizers", "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } }
+  ]
+}
