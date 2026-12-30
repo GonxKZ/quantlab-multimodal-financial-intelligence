@@ -24,7 +24,7 @@ from quantlab.sources._untrusted import LARGEST, SourceError, member, reading
 
 SITE: Final = "https://www.sec.gov/files/dera/data/financial-statement-data-sets"
 PIECE = 2**25  # bytes of a table in memory at once: the largest takes 900 millions
-TAGS: Final = (  # what `quantlab.features.fundamentals` reads. Not every company calls the same thing by the same name
+TAGS: Final = (  # debt, result, sales and size. Not every company calls the same thing by the same name
     "Assets",
     "Liabilities",
     "StockholdersEquity",

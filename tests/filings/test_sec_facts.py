@@ -141,28 +141,29 @@ def test_the_size_of_the_pieces_changes_nothing(publish: Publish, monkeypatch: p
 
 
 @pytest.mark.parametrize(
-    ("figures", "reports"),
+    ("place", "change"),
     [
-        ([{"value": "many"}], [{}]),
-        ([{"value": "1e999"}], [{}]),
-        ([{"value": "nan"}], [{}]),
-        ([{"qtrs": "one"}], [{}]),
-        ([{"ddate": "20261350"}], [{}]),
-        ([{"footnote": "x\ty\tz"}], [{}]),
-        ([{}], [{"accepted": "yesterday"}]),
-        ([{}], [{"accepted": ""}]),
-        ([{}], [{"filed": "20260230"}]),
-        ([{}], [{"cik": "Apple"}]),
-        ([{"footnote": "word " * 300}], [{}]),
+        ("num", {"value": "many"}),
+        ("num", {"value": "1e999"}),
+        ("num", {"value": "nan"}),
+        ("num", {"qtrs": "one"}),
+        ("num", {"ddate": "20261350"}),
+        ("num", {"footnote": "x\ty\tz"}),
+        ("num", {"footnote": "word " * 300}),
+        ("sub", {"accepted": "yesterday"}),
+        ("sub", {"accepted": ""}),
+        ("sub", {"filed": "20260230"}),
+        ("sub", {"cik": "Apple"}),
     ],
-    ids=str,
 )
 def test_a_table_that_makes_no_sense_is_named(
-    publish: Publish, monkeypatch: pytest.MonkeyPatch, figures: list[dict[str, str]], reports: list[dict[str, str]]
+    publish: Publish, monkeypatch: pytest.MonkeyPatch, place: str, change: dict[str, str]
 ) -> None:
     monkeypatch.setattr(sec_facts, "PIECE", 1_000)
+    folder = publish(change if place == "num" else {}, reports=(change if place == "sub" else {},))
     with pytest.raises(SourceError, match=r"^2026q3\.zip: ") as refused:
-        facts(publish(*figures, reports=tuple(reports)))
+        facts(folder)
+    assert not set(change.values()) & set(str(refused.value).split())
     assert "word" not in str(refused.value)
 
 
