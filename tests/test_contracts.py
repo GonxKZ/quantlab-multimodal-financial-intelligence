@@ -386,6 +386,12 @@ def test_a_price_that_arrived_late_does_not_enter_its_own_session(world: World) 
         built(MemoryTables(frames, "late"), LAST, ())
 
 
+def test_a_text_that_gives_a_number_and_a_symbol_enters_once(world: World, panel: Panel) -> None:
+    symbol = pl.when(pl.col("cik") == 1000).then(pl.lit("AAA")).otherwise(pl.col("symbol")).alias("symbol")
+    other = built(edited(world.tables, Table.DOCUMENT, lambda rows: rows.with_columns(symbol)), LAST, ())
+    _same_panel(other, replace(panel, features={}))
+
+
 def test_a_text_enters_at_the_first_close_that_knew_it(world: World, panel: Panel) -> None:
     texts = world.tables.scan(Table.DOCUMENT, LATER).collect().sort("available_at")
     moments = {

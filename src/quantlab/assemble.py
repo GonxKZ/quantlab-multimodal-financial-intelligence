@@ -161,7 +161,8 @@ def _documents(tables: TableReader, panel: Panel, kind: str, cutoff: date | None
     if vectors.select("encoder", "max_tokens").n_unique() > 1:
         raise ValueError(f"two encoders stopped learning on {cutoff}: their vectors cannot be compared")
     texts = tables.scan(Table.DOCUMENT, known).filter(pl.col("kind") == kind).collect()
-    named = pl.concat(place(texts.filter(pl.col(by).is_not_null()), panel, tables, by) for by in ("cik", "symbol"))
+    unnumbered = texts.filter(pl.col("cik").is_null())  # a text with a number and a symbol would enter twice
+    named = pl.concat([place(texts, panel, tables, "cik"), place(unnumbered, panel, tables, "symbol")])
     placed = (
         named.filter(pl.col("available_at") > instant(panel.closes[0]))
         .join(vectors.select("document_id", "vector"), on="document_id")
