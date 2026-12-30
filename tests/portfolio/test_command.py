@@ -12,14 +12,16 @@ import pytest
 from quantlab import demo
 from quantlab.cli import main
 from quantlab.commands.portfolio import departures, simulated
-from quantlab.config import read
+from quantlab.config import digest, read
 from quantlab.contracts.panel import Panel
+from quantlab.contracts.runs import Permit, Plan
 from quantlab.contracts.tables import MemoryTables, Table
-from quantlab.experiments import run_all
+from quantlab.experiments import run_all, settings_digest
 from quantlab.portfolio.costs import Assumptions
 from quantlab.portfolio.report import Published
 from quantlab.synthetic import invent
-from quantlab.workspace import Workspace
+from quantlab.walkforward import SealedPeriodError
+from quantlab.workspace import MissingRunError, Workspace
 
 DEMO = Path(demo.__file__).parent
 FILE = Path(__file__).parents[2] / "configs/portfolio/default.toml"
@@ -61,10 +63,13 @@ def test_it_simulates_what_a_method_said_and_publishes_every_case(
         ("volatility_target", METHOD),
         ("inverse_variance", METHOD),
     ]
+    assert "The market is invented" in said
     for each in found.portfolios:
-        assert each.outcomes[0].traded > 0
+        main_case = each.outcomes[0]
+        assert main_case.traded > 0
+        assert main_case.growth is not None
         line = next(line for line in said.splitlines() if line.startswith(each.rule))
-        assert f"{100 * each.outcomes[0].net:.2f}" in line.split()
+        assert f"{100 * main_case.growth.net:.2f}" in line.split()
     assert f"return_sign: {METHOD}" in said  # none of these models says anything of the return
     assert main(ORDER) == 0  # again, over the same file
     assert [file.name for file in Path("results/portfolio").iterdir()] == ["B.json"]
@@ -75,7 +80,7 @@ def test_it_simulates_what_a_method_said_and_publishes_every_case(
     [
         (f"{METHOD} --span B", "error: reference.ewma has not said anything over B"),
         (f"{METHOD} --span test", "error: prices from 2015-01-02 on wait for a plan that nobody has opened"),
-        ("../../protocol --span B", "error: '../../protocol' is not a name"),
+        ("../../protocol --span B", "error: '../../protocol' is neither a method nor an experiment"),
         ("nothing --span B", "error: 'nothing' is neither a method nor an experiment"),
         (f"{METHOD} --span B --data-version newest", "error: 'newest' is not the seed"),
         (f"{METHOD} --span B --assumptions none.toml", "error: none.toml: No such file"),
@@ -136,7 +141,52 @@ def test_a_bankruptcy_goes_from_its_notice_to_the_report(study: Study, longer: M
     last = longer.scan(Table.ASSET_SYMBOL, FAR).filter(pl.col("asset_id") == "S002").collect()["valid_to"][0]
     assert last < gone.since <= last + timedelta(days=4)
     held = next(each for each in found.portfolios if each.rule == "equal_weights")
-    assert held.outcomes[0].departures < 0
+    main_case, worse = held.outcomes[0], next(each for each in held.outcomes if each.case.bankrupt == 1)
+    assert main_case.growth is not None
+    assert worse.growth is not None
+    assert worse.growth.net < main_case.growth.net
+
+
+def test_with_its_permit_the_sealed_period_is_simulated_whole(space: Workspace) -> None:
+    """Both windows at once, and the runs of the span before it are named too: the forecasts lean on them."""
+    method = space.method(METHOD)
+    parts = [space.experiment(part) for part in method.parts]
+    for part in parts:
+        run_all(space, part, "B")
+    given = read(FILE, Assumptions)
+    with pytest.raises(SealedPeriodError):
+        simulated(space, [method], "test", given)
+    plan = Plan(
+        protocol_sha256=digest(space.protocol),
+        data_version=space.tables.version,
+        experiments={part.id: settings_digest(part) for part in parts},
+        weights={},
+        methods=(method,),
+        studies=(),
+        contrasts=(),
+    )
+    span = space.protocol.spans["test"]
+    permit = Permit(
+        plan_sha256=digest(plan),
+        commit="0" * 40,
+        experiments=plan.experiments,
+        first=span.first,
+        last=span.last,
+        opened_at=FAR,
+        reason="a rehearsal",
+    )
+    space.results.mkdir()
+    (space.results / "plan.json").write_text(plan.model_dump_json())
+    (space.results / "openings.jsonl").write_text(permit.model_dump_json() + "\n")
+    with pytest.raises(MissingRunError):  # the permit opens the period, and somebody has to go in first
+        simulated(space, [method], "test", given)
+    for part in parts:
+        run_all(space, part, "test")
+    published = simulated(space, [method], "test", given)
+    found = published.comparison
+    assert (found.first, found.last) == (date(2015, 1, 2), date(2016, 12, 30))
+    assert len(published.runs) == 4
+    assert [(gone.asset, gone.reason) for gone in found.gone] == [("S002", "bankrupt")]
 
 
 def told(market: MemoryTables, *notices: tuple[str, int, int]) -> MemoryTables:

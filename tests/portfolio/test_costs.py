@@ -2,7 +2,6 @@
 
 import re
 from dataclasses import replace
-from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -46,7 +45,8 @@ def test_the_first_case_decides_and_the_others_change_one_thing_at_a_time(assump
 def test_the_spread_depends_on_what_is_traded_and_on_the_kind(assumptions: Assumptions, small_panel: Panel) -> None:
     volume = np.array([[2e9, 2e9, 3e7, 6e6, 1e5, 0.0]])
     kinds = (AssetKind.ETF, *[AssetKind.STOCK] * 5)
-    market = Market(*(np.ones((1, 6)),) * 2, np.ones((1, 6), np.bool_), volume, np.ones((1, 6)))
+    ones = np.ones((1, 6))
+    market = Market(night=ones, day=ones, trades=ones > 0, volume=volume, deviation=ones)
     day = small_panel.sessions[:1]
     charged = charges(assumptions, cases(assumptions)[0], market, kinds, day)
     np.testing.assert_allclose(charged.half_spread * 2e4, [[1, 3, 3, 10, 25, 25]])
@@ -131,11 +131,10 @@ def test_a_file_that_says_something_impossible_is_refused(tmp_path: Path, was: s
 def test_the_groups_do_not_depend_on_their_order(assumptions: Assumptions, small_panel: Panel) -> None:
     turned = assumptions.model_copy(update={"groups": assumptions.groups[::-1]})
     market, main = Market.of(small_panel), cases(assumptions)[0]
-    market = replace(market, volume=market.volume * np.geomspace(1e-3, 1e3, len(small_panel.assets)))
+    market = replace(market, volume=np.full(market.volume.shape, np.geomspace(1e10, 1e3, len(small_panel.assets))))
     one, other = (
         charges(each, main, market, small_panel.kinds, small_panel.sessions).half_spread
         for each in (assumptions, turned)
     )
     np.testing.assert_array_equal(one, other)
     assert len(np.unique(one)) == 4
-    assert date(2014, 1, 2) == small_panel.sessions[0].item()

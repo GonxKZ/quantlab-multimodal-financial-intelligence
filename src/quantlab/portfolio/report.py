@@ -4,10 +4,10 @@ It chooses no model and it is no proof of one: to forecast well and to earn mone
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from datetime import date, datetime
 from math import sqrt
-from typing import Literal
+from typing import Final, Literal, Self
 
 import numpy as np
 from scipy.optimize import brentq
@@ -18,12 +18,12 @@ from quantlab.contracts.panel import AssetKind, Days, Mask, Matrix, Panel, Rows
 from quantlab.contracts.runs import Hardware, Method, SpanName
 from quantlab.errors import UserError
 from quantlab.portfolio.costs import Assumptions, Case, cases, charges, interest
-from quantlab.portfolio.engine import Exits, Ledger, Market, Series, simulate
+from quantlab.portfolio.engine import Exits, Ledger, Market, simulate
 from quantlab.portfolio.rules import FOLLOWERS, YEAR, Outlook, buy_and_hold, calendar, equal_weights, outlook
 from quantlab.portfolio.statistics import Shape, chance, luck, overfitting, shape
 
 Reason = Literal["bought", "bankrupt", "unexplained"]
-MANY = 2.0**40  # times the costs: a portfolio that can pay this pays nothing
+MANY: Final = 2.0**40  # times the costs: who can pay this pays nothing
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,37 +35,41 @@ class Departure:
     reason: Reason
 
 
-class Outcome(Strict):
-    """A portfolio in one case. Everything is per year and a share of what the portfolio is worth, session by session.
+class Growth(Strict):
+    """Per year, and in logarithms like every return of the project, because then the parts add up."""
 
-    The gross result less the four costs is the net one.
-    """
-
-    case: Case
-    gross: float
-    costs: dict[str, float]
-    net: float
-    departures: float  # part of the gross result that came with who stopped trading
-    traded: float  # bought and sold
-    unfilled: float  # share of all the orders that did not fit
-    final: float  # value at the end, for each dollar of the start
+    gross: float  # 0.10 is 10.5 % more money after a year
+    costs: dict[str, float]  # commission, spread, impact and loan
+    net: float  # the gross one less the costs; with zero, the money of the end is the money of the start
 
 
 class Ratio(Strict):
-    """Of Sharpe, per year, with what the portfolio earns over its cash and after costs."""
+    """Of Sharpe, per year: what the portfolio earns over its cash after costs, for each unit of risk."""
 
     value: float
-    low: float  # the interval has the true one 95 times out of 100
+    low: float  # the interval holds the true one 95 times out of 100
     high: float
+    skewness: float  # with the kurtosis and the sessions, all that a reader needs to count the attempts in another way
+    kurtosis: float  # 3 for a normal
     deflated: float | None  # chance that the true one is above the luck of all the attempts; None: it is not one
+
+
+class Outcome(Strict):
+    """A portfolio in one case."""
+
+    case: Case
+    growth: Growth | None  # None: it lost everything
+    final: float  # value at the end, for each dollar of the start
+    traded: float  # bought and sold per year, for each dollar of the portfolio
+    unfilled: float  # share of the orders over the limit, counted every time that they were asked
+    sharpe: Ratio | None  # None: it never moved, or it lost everything
 
 
 class Portfolio(Strict):
     rule: str
     method: str | None  # None: it follows no forecast
     outcomes: tuple[Outcome, ...]  # one per case, and the first one decides
-    break_even: float | None  # times all of its costs that leave nothing; None: it loses before paying, or never pays
-    sharpe: Ratio | None  # None: it never moved, or it lost everything
+    break_even: float | None  # times all its costs that leave no growth; None: it had none before paying, or it pays 0
 
 
 class Gone(Strict):
@@ -87,7 +91,7 @@ class Comparison(Strict):
     silent: tuple[str, ...]  # rules without a portfolio, and why
     gone: tuple[Gone, ...]  # who stopped trading while a portfolio could hold it
     tried: int  # portfolios that follow a forecast
-    luck: float | None  # Sharpe ratio per year that the best of them would show without any value
+    luck: float | None  # Sharpe ratio per year that the best of them would show if none had any value
     overfitting: float | None  # how often the best one of half of the sessions is not above the median in the others
 
 
@@ -122,13 +126,12 @@ class Stage:
     assumptions: Assumptions
 
     @classmethod
-    def of(cls, panel: Panel, gone: Sequence[Departure], assumptions: Assumptions, first: int, last: int) -> "Stage":
+    def of(cls, panel: Panel, gone: Sequence[Departure], assumptions: Assumptions, first: int, last: int) -> Self:
         """From the close of the first decision to the last one. The volumes of before are already in the market."""
-        whole, rows = Market.of(panel), slice(first, last + 1)
         return cls(
-            market=Market(**{field.name: getattr(whole, field.name)[rows] for field in fields(Market)}),
+            market=Market.of(panel).between(first, last),
             kinds=panel.kinds,
-            sessions=panel.sessions[rows],
+            sessions=panel.sessions[first : last + 1],
             gone=tuple(
                 Departure(each.row - first, each.column, each.reason) for each in gone if first < each.row <= last
             ),
@@ -143,27 +146,29 @@ class Stage:
             paid=np.asarray([1 - lost[each.reason] for each in self.gone], np.float64),
         )
         charged = charges(self.assumptions, case, self.market, self.kinds, self.sessions, multiplier)
-        return simulate(self.market, weights, charged, exits, self.assumptions.capital)
+        ledger, _ = simulate(self.market, weights, charged, exits, self.assumptions.capital)
+        return ledger
 
     def break_even(self, weights: Matrix, case: Case) -> float | None:
-        """Every cost times this leaves the portfolio with the capital of the start."""
+        """Every cost times this leaves the portfolio with the money of the start."""
 
-        def net(multiplier: float) -> float:
+        def left(multiplier: float) -> float:
             return self.play(weights, case, multiplier).value[-1] / self.assumptions.capital - 1
 
-        if net(0) <= 0:
+        if left(0) <= 0:
             return None
         high = 1.0
-        while net(high) > 0:
+        while left(high) > 0:
             high *= 2
             if high > MANY:
                 return None
-        return float(brentq(net, 0 if high == 1 else high / 2, high))
+        return float(brentq(left, 0 if high == 1 else high / 2, high))
 
-    def excess(self, ledger: Ledger) -> Series | None:
-        """[T - 1] return of each session over the one of the cash. None when nothing is left at some close."""
-        if (ledger.value <= 0).any():
-            return None
+    def shape(self, ledger: Ledger) -> Shape | None:
+        return None if _ruined(ledger) else shape(self.excess(ledger))
+
+    def excess(self, ledger: Ledger) -> Matrix:
+        """[T - 1] return of each session over the one of the cash."""
         return ledger.value[1:] / ledger.value[:-1] - 1 - interest(self.assumptions, self.sessions)[1:]
 
 
@@ -177,35 +182,29 @@ def compare(
     last: int,
 ) -> Comparison:
     """From the close `first` to the close `last`, both rows of the panel. `assets` [T, N] says what may be held."""
-    dates = calendar(first, last, assumptions.rules.every)
-    seen, shared = _seen(said, dates, assumptions.rules.horizon), assets[dates]
+    dates, every = calendar(first, last, assumptions.rules.every), cases(assumptions)
+    seen, held = _seen(said, dates, assumptions.rules.horizon), assets[dates]
     for each in seen.values():
-        for given in (each.variance, each.mean):
-            shared = shared if given is None else shared & np.isfinite(given)  # every portfolio chooses among the same
+        held = held & each.known  # every portfolio chooses among the same
     decided: list[tuple[str, str | None, Matrix]] = [
-        ("buy_and_hold", None, buy_and_hold(shared, panel.market)),
-        ("equal_weights", None, equal_weights(shared)),
+        ("buy_and_hold", None, buy_and_hold(held, panel.market)),
+        ("equal_weights", None, equal_weights(held)),
     ]
     silent: list[str] = []
     for rule, follow in FOLLOWERS.items():
-        for name, each in seen.items():
-            weights = follow(each, shared, panel.market, assumptions.rules)
+        for method, each in seen.items():
+            weights = follow(each, held, panel.market, assumptions.rules)
             if weights is None:
-                silent.append(f"{rule}: {name} does not forecast what it needs")
+                silent.append(f"{rule}: {method} does not forecast what it needs")
             else:
-                decided.append((rule, name, weights))
-    stage, every = Stage.of(panel, gone, assumptions, first, last), cases(assumptions)
-    played: list[tuple[list[Ledger], float | None]] = []
-    for _, _, chosen in decided:
-        weights = np.full(stage.market.night.shape, np.nan)
-        weights[dates - first] = chosen
-        played.append(([stage.play(weights, case) for case in every], stage.break_even(weights, every[0])))
-    excess = [stage.excess(ledgers[0]) for ledgers, _ in played]
-    shapes = [None if returns is None else shape(returns) for returns in excess]
-    trials = [k for k, (_, name, _) in enumerate(decided) if name is not None and shapes[k] is not None]
-    ratios = [found.sharpe for k in trials if (found := shapes[k]) is not None]
-    best = luck(float(np.std(ratios, ddof=1)), len(ratios)) if len(ratios) > 1 else 0.0
-    series = [returns for k in trials if (returns := excess[k]) is not None]
+                decided.append((rule, method, weights))
+    stage = Stage.of(panel, gone, assumptions, first, last)
+    weights = [_between_decisions(chosen, dates - first, len(stage.sessions)) for _, _, chosen in decided]
+    ledgers = [[stage.play(each, case) for case in every] for each in weights]
+    shapes = [[stage.shape(ledger) for ledger in row] for row in ledgers]
+    tried = [k for k, (_, method, _) in enumerate(decided) if method is not None and shapes[k][0] is not None]
+    # what the best attempt would show in each case if none had any value
+    against = [_luck([shapes[k][c] for k in tried]) for c in range(len(every))]
     return Comparison(
         first=stage.sessions[0].item(),
         last=stage.sessions[-1].item(),
@@ -215,28 +214,29 @@ def compare(
         portfolios=tuple(
             Portfolio(
                 rule=rule,
-                method=name,
-                outcomes=tuple(_outcome(*each, assumptions.capital) for each in zip(every, ledgers, strict=True)),
-                break_even=break_even,
-                sharpe=_ratio(found, None if name is None else best),
+                method=method,
+                outcomes=tuple(
+                    _outcome(case, ledgers[k][c], shapes[k][c], None if method is None else against[c])
+                    for c, case in enumerate(every)
+                ),
+                break_even=stage.break_even(weights[k], every[0]),
             )
-            for (rule, name, _), (ledgers, break_even), found in zip(decided, played, shapes, strict=True)
+            for k, (rule, method, _) in enumerate(decided)
         ),
         silent=tuple(silent),
         gone=tuple(
             Gone(
-                asset=panel.assets[k],
-                symbol=panel.symbols[k],
+                asset=panel.assets[each.column],
+                symbol=panel.symbols[each.column],
                 since=stage.sessions[each.row].item(),
                 reason=each.reason,
             )
             for each in stage.gone
-            for k in [each.column]
-            if shared[dates < first + each.row, k].any()
+            if held[dates < first + each.row, each.column].any()
         ),
-        tried=len(trials),
-        luck=best * sqrt(YEAR) if len(ratios) > 1 else None,
-        overfitting=overfitting(np.stack(series, 1)) if series else None,
+        tried=len(tried),
+        luck=against[0] * sqrt(YEAR) if len(tried) > 1 else None,
+        overfitting=overfitting(np.stack([stage.excess(ledgers[k][0]) for k in tried], 1)) if tried else None,
     )
 
 
@@ -250,30 +250,56 @@ def _seen(said: Mapping[str, Forecast], dates: Rows, horizon: int) -> dict[str, 
     return seen
 
 
-def _ratio(found: Shape | None, against: float | None) -> Ratio | None:
-    if found is None:
-        return None
-    (low, high), year = found.interval(), sqrt(YEAR)
-    deflated = None if against is None else chance(found, against)
-    return Ratio(value=found.sharpe * year, low=low * year, high=high * year, deflated=deflated)
+def _between_decisions(chosen: Matrix, rows: Rows, length: int) -> Matrix:
+    """[T, N] with the weights of each decision in its session and NaN in the others."""
+    weights = np.full((length, chosen.shape[1]), np.nan)
+    weights[rows] = chosen
+    return weights
 
 
-def _outcome(case: Case, ledger: Ledger, capital: float) -> Outcome:
+def _luck(shapes: Sequence[Shape | None]) -> float:
+    ratios = [each.sharpe for each in shapes if each is not None]
+    return luck(float(np.std(ratios, ddof=1)), len(ratios)) if len(ratios) > 1 else 0.0
+
+
+def _ruined(ledger: Ledger) -> bool:
+    return bool((ledger.value <= 0).any())
+
+
+def _outcome(case: Case, ledger: Ledger, found: Shape | None, against: float | None) -> Outcome:
     before = ledger.value[:-1]
-    alive = before > 0
-
-    def yearly(dollars: Series) -> float:
-        return float(YEAR * (dollars[1:][alive] / before[alive]).mean())
-
-    costs = {name: yearly(paid) for name, paid in ledger.costs.items()}
-    gross, size, asked = yearly(ledger.gains), np.abs(ledger.orders).sum(1), float(ledger.asked.sum())
+    asked = float(ledger.asked.sum())
     return Outcome(
         case=case,
-        gross=gross,
-        costs=costs,
-        net=gross - sum(costs.values()),
-        departures=yearly(ledger.exits),
-        traded=yearly(size),
-        unfilled=1 - float(size.sum()) / asked if asked > 0 else 0.0,
-        final=float(ledger.value[-1]) / capital,
+        growth=None if _ruined(ledger) else _growth(ledger),
+        final=float(ledger.value[-1] / ledger.value[0]),
+        traded=float(YEAR * np.divide(ledger.traded[1:], before, out=np.zeros(len(before)), where=before > 0).mean()),
+        unfilled=1 - float(ledger.traded.sum()) / asked if asked > 0 else 0.0,
+        sharpe=None if found is None else _ratio(found, against),
+    )
+
+
+def _growth(ledger: Ledger) -> Growth:
+    before, after = ledger.value[:-1], ledger.value[1:]
+    paid = np.stack([series[1:] for series in ledger.costs.values()])  # [K, T - 1] dollars
+    total = paid.sum(0)
+    # what the costs of a session took from its growth is shared out among them by their dollars
+    shares = np.divide(paid, total, out=np.zeros(paid.shape), where=total > 0)
+    costs = YEAR * (shares * np.log1p(total / after)).mean(1)
+    return Growth(
+        gross=float(YEAR * np.log1p(ledger.gains[1:] / before).mean()),
+        costs=dict(zip(ledger.costs, costs.tolist(), strict=True)),
+        net=float(YEAR * np.log(after / before).mean()),
+    )
+
+
+def _ratio(found: Shape, against: float | None) -> Ratio:
+    (low, high), year = found.interval(), sqrt(YEAR)
+    return Ratio(
+        value=found.sharpe * year,
+        low=low * year,
+        high=high * year,
+        skewness=found.skewness,
+        kurtosis=found.kurtosis,
+        deflated=None if against is None else chance(found, against),
     )

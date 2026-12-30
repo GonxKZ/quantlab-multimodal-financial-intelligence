@@ -47,6 +47,17 @@ class Market:
             deviation=np.sqrt(np.where(priced, variance, 0.0)),
         )
 
+    def between(self, first: int, last: int) -> Self:
+        """Both rows included."""
+        rows = slice(first, last + 1)
+        return type(self)(
+            night=self.night[rows],
+            day=self.day[rows],
+            trades=self.trades[rows],
+            volume=self.volume[rows],
+            deviation=self.deviation[rows],
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class Charges:
@@ -54,9 +65,7 @@ class Charges:
 
     commission: float  # of an order
     half_spread: Matrix  # [T, N] of an order: from the middle price to the one that somebody offers, at each close
-    impact: (
-        float  # an order of a whole usual session moves the price by this many deviations; a smaller one, by its root
-    )
+    impact: float  # deviations that an order as large as a usual session pays; a smaller one pays its square root
     loan: Series  # [T] of what is held short, for the days since the last close
     interest: Series  # [T] of the cash, for the same days
     largest: float  # order, as a share of `Market.volume`
@@ -80,21 +89,21 @@ class Ledger:
 
     value: Series  # [T] of the whole portfolio at the close
     gains: Series  # [T] of prices, exits and interest, before any cost
-    exits: Series  # [T] part of those gains that came with who stopped trading
     costs: Mapping[str, Series]  # commission, spread, impact and loan -> [T]
-    orders: Matrix  # [T, N] dollars bought at the open, or sold when negative
+    traded: Series  # [T] dollars bought and sold
     asked: Series  # [T] dollars that the weights wanted to trade, whether they fitted or not
 
 
-def simulate(market: Market, weights: Matrix, charges: Charges, exits: Exits, capital: float) -> Ledger:
-    """Row t of `weights` [T, N] is decided at that close and ordered at the next open. NaN leaves an asset as it is.
+def simulate(market: Market, weights: Matrix, charges: Charges, exits: Exits, capital: float) -> tuple[Ledger, Matrix]:
+    """The accounts, and [T, N] dollars of each order: bought at the open, or sold when they are negative.
 
-    What does not fit is not ordered again until the next decision.
+    Row t of `weights` [T, N] is decided at that close and ordered at the next open. NaN leaves an asset as it is. What
+    does not fit is not ordered again until the next decision.
     """
     length, width = weights.shape
     decided = np.isfinite(weights)
     decides = decided.any(1)
-    value, gains, left, asked = np.zeros(length), np.zeros(length), np.zeros(length), np.zeros(length)
+    value, gains, traded, asked = np.zeros(length), np.zeros(length), np.zeros(length), np.zeros(length)
     commission, spread, impact, loan = np.zeros(length), np.zeros(length), np.zeros(length), np.zeros(length)
     orders = np.zeros((length, width))
     held, cash = np.zeros(width), capital
@@ -108,7 +117,6 @@ def simulate(market: Market, weights: Matrix, charges: Charges, exits: Exits, ca
         gone = exits.column[leaves]
         moved = held * market.night[t]
         moved[gone] = held[gone] * exits.paid[leaves]
-        left[t] = (moved[gone] - held[gone]).sum()
         gains[t] = interest + (moved - held).sum()
         cash += moved[gone].sum()
         moved[gone] = 0
@@ -129,11 +137,11 @@ def simulate(market: Market, weights: Matrix, charges: Charges, exits: Exits, ca
             impact[t] = charges.impact * (market.deviation[t - 1] * size * np.sqrt(share)).sum()
             cash -= order.sum() + commission[t] + spread[t] + impact[t]
             held = held + order
-            orders[t], asked[t] = order, np.abs(wanted).sum()
+            orders[t], traded[t], asked[t] = order, size.sum(), np.abs(wanted).sum()
         # the session
         moved = held * market.day[t]
         gains[t] += (moved - held).sum()
         held = moved
         value[t] = cash + held.sum()
     costs = {"commission": commission, "spread": spread, "impact": impact, "loan": loan}
-    return Ledger(value=value, gains=gains, exits=left, costs=costs, orders=orders, asked=asked)
+    return Ledger(value=value, gains=gains, costs=costs, traded=traded, asked=asked), orders

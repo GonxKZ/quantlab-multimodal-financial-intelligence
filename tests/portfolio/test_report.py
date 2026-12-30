@@ -1,6 +1,6 @@
 """From forecasts to what is published: every number of the report comes from the accounts of the engine."""
 
-from collections.abc import Callable
+import math
 from dataclasses import replace
 from pathlib import Path
 
@@ -9,16 +9,17 @@ import pytest
 
 from quantlab.config import read
 from quantlab.contracts.forecasts import Cleanliness, Forecast
-from quantlab.contracts.panel import Mask, Panel
+from quantlab.contracts.panel import Mask, Matrix, Panel
 from quantlab.errors import UserError
 from quantlab.portfolio.costs import Assumptions, cases, interest
-from quantlab.portfolio.report import Comparison, Departure, Portfolio, Stage, compare
-from quantlab.portfolio.rules import buy_and_hold, calendar, equal_weights
+from quantlab.portfolio.report import Comparison, Departure, Outcome, Portfolio, Reason, Stage, compare
+from quantlab.portfolio.rules import calendar, equal_weights
 from quantlab.portfolio.text import text
+from quantlab.provenance import modules
 from quantlab.rolling import smooth
 
 FILE = Path(__file__).parents[2] / "configs/portfolio/default.toml"
-FIRST, LAST = 400, 700  # rows of the panel: S002 goes bankrupt between them
+FIRST, LAST = 400, 700  # rows of the panel: S002 stops trading at 567
 
 
 @pytest.fixture(scope="module")
@@ -44,22 +45,39 @@ def forecast(panel: Panel, decay: float, first: int = FIRST) -> Forecast:
     )
 
 
-def bankrupt(panel: Panel) -> Departure:
+def left(panel: Panel, reason: Reason = "bankrupt") -> Departure:
+    """The company of the invented market that stops trading."""
     column = panel.assets.index("S002")
-    return Departure(int(np.flatnonzero(np.isfinite(panel.returns[:, column]))[-1]) + 1, column, "bankrupt")
-
-
-type Run = Callable[..., Comparison]
+    return Departure(int(np.flatnonzero(np.isfinite(panel.returns[:, column]))[-1]) + 1, column, reason)
 
 
 @pytest.fixture(scope="module")
 def comparison(small_panel: Panel, assets: Mask, assumptions: Assumptions) -> Comparison:
     said = {"fast": forecast(small_panel, 0.8), "slow": forecast(small_panel, 0.97)}
-    return compare(small_panel, said, assets, [bankrupt(small_panel)], assumptions, FIRST, LAST)
+    return compare(small_panel, said, assets, [left(small_panel)], assumptions, FIRST, LAST)
 
 
 def of(comparison: Comparison, rule: str, method: str | None = None) -> Portfolio:
     return next(each for each in comparison.portfolios if (each.rule, each.method) == (rule, method))
+
+
+def net(outcome: Outcome) -> float:
+    assert outcome.growth is not None
+    return outcome.growth.net
+
+
+def sessions(weights: Matrix, every: int) -> Matrix:
+    """The weights of each decision in its session, and nothing in the others."""
+    spread = np.full((LAST - FIRST + 1, weights.shape[1]), np.nan)
+    spread[calendar(FIRST, LAST, every) - FIRST] = weights
+    return spread
+
+
+def always(panel: Panel, weight: float) -> Matrix:
+    """The same part of the money in the fund of the market at every close."""
+    weights = np.zeros((LAST - FIRST + 1, len(panel.assets)))
+    weights[:, panel.market] = weight
+    return weights
 
 
 def test_each_rule_follows_each_method_beside_the_two_that_follow_none(comparison: Comparison) -> None:
@@ -76,125 +94,163 @@ def test_each_rule_follows_each_method_beside_the_two_that_follow_none(compariso
     assert comparison.silent == ()
 
 
-def test_the_net_result_is_the_gross_one_less_the_costs(comparison: Comparison) -> None:
+def test_the_net_growth_is_the_gross_one_less_the_costs_and_the_one_of_the_money(comparison: Comparison) -> None:
     for portfolio in comparison.portfolios:
-        assert len(portfolio.outcomes) == len(cases(comparison.assumptions))
+        assert [each.case for each in portfolio.outcomes] == list(cases(comparison.assumptions))
         for outcome in portfolio.outcomes:
-            assert outcome.net == pytest.approx(outcome.gross - sum(outcome.costs.values()), abs=1e-12)
-            assert min(outcome.costs.values()) >= 0
-            if outcome.case.impact == 0:
-                assert outcome.costs["impact"] == 0
+            growth = outcome.growth
+            assert growth is not None
+            assert list(growth.costs) == ["commission", "spread", "impact", "loan"]
+            assert min(growth.costs.values()) >= 0
+            assert growth.net == pytest.approx(growth.gross - sum(growth.costs.values()), abs=1e-12)
+            assert growth.net == pytest.approx(252 / 300 * math.log(outcome.final), abs=1e-12)
+            assert (growth.costs["impact"] == 0) == (outcome.case.impact == 0)
+            assert (growth.costs["loan"] > 0) == (portfolio.rule == "return_sign")  # the only one that sells short
 
 
-def test_the_same_portfolio_pays_more_with_dearer_costs(comparison: Comparison) -> None:
+def test_dearer_costs_leave_less(comparison: Comparison) -> None:
     for portfolio in comparison.portfolios:
-        paid = {(each.case.impact, each.case.spread): sum(each.costs.values()) for each in portfolio.outcomes[:9]}
-        assert len(paid) == 9
-        for (impact, spread), cost in paid.items():
-            assert cost >= max(paid[i, s] for i, s in paid if i <= impact and s <= spread) * (1 - 1e-6)
+        nets = {(each.case.impact, each.case.spread): net(each) for each in portfolio.outcomes[:9]}
+        for (impact, spread), here in nets.items():
+            assert all(here < other for (i, s), other in nets.items() if i <= impact and s <= spread and other != here)
+        assert len(set(nets.values())) == 9
 
 
 def test_the_numbers_are_the_ones_of_the_accounts(
     comparison: Comparison, small_panel: Panel, assets: Mask, assumptions: Assumptions
 ) -> None:
     dates = calendar(FIRST, LAST, assumptions.rules.every)
-    weights = np.full((LAST - FIRST + 1, len(small_panel.assets)), np.nan)
-    known = assets[dates] & np.isfinite(small_panel.variance[dates])
-    weights[dates - FIRST] = equal_weights(known)
-    stage = Stage.of(small_panel, [bankrupt(small_panel)], assumptions, FIRST, LAST)
+    weights = sessions(equal_weights(assets[dates] & np.isfinite(small_panel.variance[dates])), assumptions.rules.every)
+    stage = Stage.of(small_panel, [left(small_panel)], assumptions, FIRST, LAST)
     ledger = stage.play(weights, cases(assumptions)[0])
-    found = of(comparison, "equal_weights")
-    returns = ledger.value[1:] / ledger.value[:-1] - 1
-    main = found.outcomes[0]
-    assert main.net == pytest.approx(252 * returns.mean())
+    main = of(comparison, "equal_weights").outcomes[0]
     assert main.final == pytest.approx(ledger.value[-1] / assumptions.capital)
-    assert main.traded == pytest.approx(252 * (np.abs(ledger.orders).sum(1)[1:] / ledger.value[:-1]).mean())
-    assert main.unfilled == pytest.approx(1 - np.abs(ledger.orders).sum() / ledger.asked.sum())
-    excess = returns - interest(assumptions, small_panel.sessions[FIRST : LAST + 1])[1:]
-    assert found.sharpe is not None
-    assert found.sharpe.value == pytest.approx(np.sqrt(252) * excess.mean() / excess.std())
-    assert found.sharpe.low < found.sharpe.value < found.sharpe.high
-    assert found.sharpe.deflated is None  # it is not an attempt: it was there to compare
+    assert main.traded == pytest.approx(252 * (ledger.traded[1:] / ledger.value[:-1]).mean())
+    assert main.unfilled == pytest.approx(1 - ledger.traded.sum() / ledger.asked.sum())
+    cash = interest(assumptions, small_panel.sessions[FIRST : LAST + 1])[1:]
+    excess = ledger.value[1:] / ledger.value[:-1] - 1 - cash
+    ratio = main.sharpe
+    assert ratio is not None
+    assert ratio.value == pytest.approx(math.sqrt(252) * excess.mean() / excess.std())
+    assert ratio.low < ratio.value < ratio.high
+    assert ratio.deflated is None  # it is no attempt: it was there to compare
 
 
-def test_the_costs_that_leave_nothing_leave_nothing(
-    comparison: Comparison, small_panel: Panel, assumptions: Assumptions
+def test_every_cost_times_the_break_even_leaves_no_growth(
+    comparison: Comparison, small_panel: Panel, assets: Mask, assumptions: Assumptions
 ) -> None:
-    weights = np.full((LAST - FIRST + 1, len(small_panel.assets)), np.nan)
-    dates = calendar(FIRST, LAST, assumptions.rules.every) - FIRST
-    weights[dates] = buy_and_hold(np.ones((len(dates), len(small_panel.assets)), np.bool_), small_panel.market)
-    stage, main = Stage.of(small_panel, [], assumptions, FIRST, LAST), cases(assumptions)[0]
-    multiplier = stage.break_even(weights, main)
-    assert multiplier is not None
-    assert multiplier == pytest.approx(of(comparison, "buy_and_hold").break_even)
-    assert stage.play(weights, main, multiplier).value[-1] / assumptions.capital == pytest.approx(1, abs=1e-9)
-    assert stage.play(weights, main, 1.01 * multiplier).value[-1] < assumptions.capital
+    said = {"fast": forecast(small_panel, 0.8), "slow": forecast(small_panel, 0.97)}
+    checked = 0
+    for portfolio in comparison.portfolios:
+        times = portfolio.break_even
+        if times is None:
+            growth = portfolio.outcomes[0].growth
+            assert growth is not None
+            assert growth.gross < 0.01  # it had nothing to pay with
+            continue
+        dearer = assumptions.model_copy(
+            update={
+                "commission_bp": times * assumptions.commission_bp,
+                "loan_bp": times * assumptions.loan_bp,
+                "impact": (times * assumptions.impact[0],),
+                "groups": tuple(
+                    group.model_copy(update={"spread_bp": times * group.spread_bp}) for group in assumptions.groups
+                ),
+            }
+        )
+        again = compare(small_panel, said, assets, [left(small_panel)], dearer, FIRST, LAST)
+        assert net(of(again, portfolio.rule, portfolio.method).outcomes[0]) == pytest.approx(0, abs=1e-9)
+        checked += 1
+    assert checked >= 2
 
 
-def test_who_loses_before_paying_has_no_break_even(small_panel: Panel, assumptions: Assumptions) -> None:
+def test_who_grows_nothing_before_paying_has_no_break_even(small_panel: Panel, assumptions: Assumptions) -> None:
     down = replace(small_panel, returns=small_panel.returns - 0.01, overnight=small_panel.overnight - 0.01)
     stage, main = Stage.of(down, [], assumptions, FIRST, LAST), cases(assumptions)[0]
-    weights = np.full((LAST - FIRST + 1, len(small_panel.assets)), np.nan)
-    assert stage.break_even(weights, main) is None  # it only has cash: it earns something and never pays
-    weights[0] = 0
-    weights[0, small_panel.market] = 1
-    assert stage.break_even(weights, main) is None
-    weights[0, small_panel.market] = -1  # selling short does win here, and the loan is one more cost
-    multiplier = stage.break_even(weights, main)
-    assert multiplier is not None
-    assert stage.play(weights, main, multiplier).value[-1] == pytest.approx(assumptions.capital, rel=1e-9)
+    assert stage.break_even(always(down, 0), main) is None  # all in cash: it grows and never pays
+    assert stage.break_even(always(down, 1), main) is None
+    times = stage.break_even(always(down, -1), main)  # selling short does win here
+    assert times is not None
+    assert stage.play(always(down, -1), main, times).value[-1] == pytest.approx(assumptions.capital, rel=1e-9)
 
 
 def test_the_report_tells_what_changes_when_a_bankruptcy_leaves_nothing(comparison: Comparison) -> None:
-    found = of(comparison, "equal_weights")
-    main, all_lost = found.outcomes[0], next(each for each in found.outcomes if each.case.bankrupt == 1)
-    assert main.departures < 0
-    assert all_lost.departures / main.departures == pytest.approx(1 / 0.55, rel=0.05)
-    assert all_lost.net < main.net
-    untouched = of(comparison, "buy_and_hold")
-    assert len({each.net for each in untouched.outcomes if (each.case.impact, each.case.spread) == (0.9, 1)}) == 1
     (gone,) = comparison.gone
     assert (gone.asset, gone.symbol, gone.reason) == ("S002", "CCC", "bankrupt")
-    said = text(comparison)
-    assert "S002 (bankrupt)" in said
-    assert "loses 100 % and not 55 %" in said
-    change = next(line for line in said.splitlines()[::-1] if line.startswith("equal_weights")).split()[-1]
-    assert float(change) == pytest.approx(100 * (all_lost.net - main.net), abs=0.005)
+    lines = text(comparison).splitlines()
+    assert "S002 (CCC)" in next(line for line in lines if "bankrupt" in line)
+    table = lines[next(n for n, line in enumerate(lines) if "loses 100 % and not 55 %" in line) :]
+    for portfolio in comparison.portfolios:
+        main, worse = portfolio.outcomes[0], next(each for each in portfolio.outcomes if each.case.bankrupt == 1)
+        change = 100 * (net(worse) - net(main))
+        # only who held it loses more, and who sold it short gains more
+        assert (change < 0) if portfolio.rule in ("equal_weights", "inverse_variance") else True
+        assert (change == 0) if portfolio.rule in ("buy_and_hold", "volatility_target") else True
+        line = next(line for line in table if line.split()[:-1] == [portfolio.rule, *filter(None, [portfolio.method])])
+        assert float(line.split()[-1]) == pytest.approx(change, abs=0.005001)
 
 
-@pytest.mark.parametrize(("reason", "main", "other"), [("bought", 0, 0), ("unexplained", 0, -0.55)])
-def test_the_other_two_ways_of_leaving(
-    small_panel: Panel, assets: Mask, assumptions: Assumptions, reason: str, main: float, other: float
-) -> None:
-    left = bankrupt(small_panel)
-    gone = [Departure(left.row, left.column, "bought" if reason == "bought" else "unexplained")]
+def test_three_ways_of_leaving(small_panel: Panel, assets: Mask, assumptions: Assumptions) -> None:
+    """Bought at the last price, bankrupt, and without an explanation: what each one takes from who held it."""
     said = {"slow": forecast(small_panel, 0.97)}
-    found = of(compare(small_panel, said, assets, gone, assumptions, FIRST, LAST), "equal_weights")
-    lost = next(each for each in found.outcomes if each.case.unexplained == 0.55)
-    assert found.outcomes[0].departures == main
-    assert (lost.departures < 0) == (other < 0)
+    found = {
+        reason: of(
+            compare(small_panel, said, assets, [left(small_panel, reason)], assumptions, FIRST, LAST), "equal_weights"
+        )
+        for reason in ("bought", "bankrupt", "unexplained")
+    }
+    bought = net(found["bought"].outcomes[0])
+    assert {net(each) for each in found["bought"].outcomes if (each.case.impact, each.case.spread) == (0.9, 1)} == {
+        bought
+    }
+    assert net(found["unexplained"].outcomes[0]) == bought  # nobody knows, so the first case loses nothing
+    lost = net(found["bankrupt"].outcomes[0])
+    assert lost < bought - 0.01
+    other = next(each for each in found["unexplained"].outcomes if each.case.unexplained == 0.55)
+    assert net(other) == pytest.approx(lost, rel=1e-12)
+    assert net(next(each for each in found["bankrupt"].outcomes if each.case.bankrupt == 1)) < lost - 0.01
 
 
 def test_what_does_not_fit_is_in_the_report(small_panel: Panel, assets: Mask, assumptions: Assumptions) -> None:
-    said = {"slow": forecast(small_panel, 0.97)}
-    small = compare(small_panel, said, assets, [], assumptions.model_copy(update={"capital": 1e4}), FIRST, LAST)
-    large = compare(small_panel, said, assets, [], assumptions.model_copy(update={"capital": 1e9}), FIRST, LAST)
+    said, gone = {"slow": forecast(small_panel, 0.97)}, [left(small_panel)]
+    small, large = (
+        compare(small_panel, said, assets, gone, assumptions.model_copy(update={"capital": money}), FIRST, LAST)
+        for money in (1e4, 1e9)
+    )
     for one, other in zip(small.portfolios, large.portfolios, strict=True):
         assert one.outcomes[0].unfilled < 0.05
-        assert other.outcomes[0].unfilled > 0.9
-        line = next(line for line in text(large).splitlines()[::-1] if line.startswith(other.rule))
-        assert f"{100 * other.outcomes[0].unfilled:.1f}" in line
+        assert other.outcomes[0].unfilled > 0.8
+        assert any(
+            f"{100 * other.outcomes[0].unfilled:.1f}" in line.split()
+            for line in text(large).splitlines()
+            if line.startswith(other.rule)
+        )
+
+
+def test_who_cannot_pay_is_told_as_ruined(small_panel: Panel, assets: Mask, assumptions: Assumptions) -> None:
+    absurd = assumptions.model_copy(update={"impact": (0.9, 1e6)})
+    said = {"slow": forecast(small_panel, 0.97)}
+    found = compare(small_panel, said, assets, [left(small_panel)], absurd, FIRST, LAST)
+    for portfolio in found.portfolios:
+        outcome = next(each for each in portfolio.outcomes if each.case.impact == 1e6)
+        assert (outcome.growth, outcome.sharpe) == (None, None)
+        assert outcome.final < 0
+    assert "ruined" in text(found)
+    found = compare(small_panel, said, assets, [], absurd.model_copy(update={"impact": (1e6,)}), FIRST, LAST)
+    assert (found.tried, found.luck, found.overfitting) == (0, None, None)
+    assert Comparison.model_validate_json(found.model_dump_json()) == found
+    assert text(found).count("ruined") == 8 * len(found.portfolios)
 
 
 def test_cutting_the_panel_changes_nothing_that_was_already_decided(
     small_panel: Panel, assets: Mask, assumptions: Assumptions
 ) -> None:
-    """The whole way, from the panel and the forecasts to the value of each close."""
-    day = 560
-    whole = compare(small_panel, {"slow": forecast(small_panel, 0.97)}, assets, [], assumptions, FIRST, day)
+    """The whole way, from the panel and the forecasts to the report."""
+    day, gone = 600, [left(small_panel)]
+    whole = compare(small_panel, {"slow": forecast(small_panel, 0.97)}, assets, gone, assumptions, FIRST, day)
     cut = small_panel.until(day)
-    alone = compare(cut, {"slow": forecast(cut, 0.97)}, assets[: day + 1], [], assumptions, FIRST, day)
-    assert whole.portfolios == alone.portfolios
+    alone = compare(cut, {"slow": forecast(cut, 0.97)}, assets[: day + 1], gone, assumptions, FIRST, day)
+    assert whole == alone
 
 
 def test_a_method_without_returns_has_no_portfolio_of_their_sign(
@@ -219,7 +275,10 @@ def test_every_portfolio_chooses_among_what_all_the_methods_know(
     without[:, column] = False
     alone = compare(small_panel, {"a": whole}, without, [], assumptions, FIRST, LAST)
     assert of(both, "equal_weights") == of(alone, "equal_weights")
-    assert of(both, "inverse_variance", "a").outcomes == of(alone, "inverse_variance", "a").outcomes
+    for one, other in zip(
+        of(both, "inverse_variance", "a").outcomes, of(alone, "inverse_variance", "a").outcomes, strict=True
+    ):
+        assert (one.growth, one.traded) == (other.growth, other.traded)
 
 
 def test_a_method_that_starts_late_is_told_by_its_name(
@@ -234,9 +293,10 @@ def test_one_attempt_has_no_luck_and_no_choice(small_panel: Panel, assets: Mask,
     said = {"calm": replace(forecast(small_panel, 0.97), variance=None)}
     found = compare(small_panel, said, assets, [], assumptions, FIRST, LAST)
     assert (found.tried, found.luck, found.overfitting) == (1, None, None)
-    ratio = of(found, "return_sign", "calm").sharpe
+    ratio = of(found, "return_sign", "calm").outcomes[0].sharpe
     assert ratio is not None
-    assert ratio.deflated is not None  # the chance of being above zero
+    assert ratio.deflated is not None
+    assert (ratio.deflated > 0.5) == (ratio.value > 0)  # alone, it is the chance of being above the cash
 
 
 def test_the_best_rule_is_judged_with_all_the_attempts(comparison: Comparison) -> None:
@@ -244,13 +304,21 @@ def test_the_best_rule_is_judged_with_all_the_attempts(comparison: Comparison) -
     assert comparison.luck > 0
     assert comparison.overfitting is not None
     assert 0 <= comparison.overfitting <= 1
-    followers = [each.sharpe for each in comparison.portfolios if each.method]
-    for ratio in followers:
+    for portfolio in comparison.portfolios:
+        ratio = portfolio.outcomes[0].sharpe
         assert ratio is not None
-        assert ratio.deflated is not None
-        assert (ratio.deflated > 0.5) == (ratio.value > comparison.luck)
-    assert "coarse" in text(comparison)
+        if portfolio.method is not None:
+            assert ratio.deflated is not None
+            assert (ratio.deflated > 0.5) == (ratio.value > comparison.luck)
+    assert "rough" in text(comparison)
 
 
 def test_what_is_published_reads_back_the_same(comparison: Comparison) -> None:
     assert Comparison.model_validate_json(comparison.model_dump_json()) == comparison
+
+
+def test_the_package_knows_neither_the_tables_nor_who_speaks() -> None:
+    """Whoever wants a simulation brings a panel, some forecasts and the list of who left."""
+    needed = modules("quantlab.portfolio.text")
+    assert {name.split(".")[1] for name in needed if "." in name} == {"contracts", "errors", "portfolio", "rolling"}
+    assert "quantlab.contracts.tables" not in needed

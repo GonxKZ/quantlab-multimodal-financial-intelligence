@@ -21,6 +21,12 @@ class Outlook:
     variance: Matrix | None  # [D, N]
     mean: Matrix | None  # [D, N]
 
+    @property
+    def known(self) -> Mask:
+        """[D, N] of which assets it says all that it says of any."""
+        given = [np.isfinite(values) for values in (self.variance, self.mean) if values is not None]
+        return np.logical_and.reduce(given)
+
 
 def calendar(first: int, last: int, every: int) -> Rows:
     """Rows of the closes that decide. The last session is not one of them: its orders would have no open."""

@@ -107,7 +107,7 @@ def _spread(assumptions: Assumptions, volume: Matrix, kinds: tuple[AssetKind, ..
     out = np.zeros(volume.shape)
     # the last group that takes an asset stays: the one with more volume, and the one of its kind before the general one
     for group in sorted(assumptions.groups, key=lambda group: (group.traded, group.kind is not None)):
-        belongs = np.asarray([group.kind in (None, kind) for kind in kinds])
+        belongs = np.array([group.kind in (None, kind) for kind in kinds], np.bool_)
         out[(volume >= group.traded) & belongs] = group.spread_bp * BASIS_POINT
     return out
 

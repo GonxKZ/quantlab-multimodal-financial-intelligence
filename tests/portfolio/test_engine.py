@@ -70,14 +70,14 @@ CASES = st.builds(a_case, st.integers(0, 2**32 - 1), st.integers(2, 40), st.inte
 def still(length: int, width: int, **changes: Any) -> Market:
     """A market where no price moves and everything fits."""
     shape = (length, width)
-    given = {
+    given: dict[str, Any] = {
         "night": np.ones(shape),
         "day": np.ones(shape),
         "trades": np.ones(shape, np.bool_),
         "volume": np.full(shape, 1e12),
         "deviation": np.full(shape, 0.01),
     }
-    return Market(**(given | changes))
+    return Market(**given | changes)
 
 
 def without_costs(length: int, width: int, **changes: Any) -> Charges:
@@ -92,7 +92,7 @@ def without_costs(length: int, width: int, **changes: Any) -> Charges:
     return replace(free, **changes)
 
 
-def run(case: Case) -> Ledger:
+def run(case: Case) -> tuple[Ledger, Matrix]:
     return simulate(case.market, case.weights, case.charges, case.exits, CAPITAL)
 
 
@@ -147,7 +147,7 @@ def one_by_one(case: Case, capital: float) -> tuple[list[float], list[list[float
 @given(CASES)
 @settings(max_examples=150, deadline=None)
 def test_what_is_left_is_what_was_earned_less_what_was_paid(case: Case) -> None:
-    ledger = run(case)
+    ledger, orders = run(case)
     held, gained = np.zeros(case.weights.shape[1]), 0.0
     for t in range(1, len(case.weights)):
         cash = ledger.value[t - 1] - held.sum()
@@ -158,10 +158,10 @@ def test_what_is_left_is_what_was_earned_less_what_was_paid(case: Case) -> None:
         gained += (held * (move - 1)).sum()
         held = held * move
         held[leaves] = 0
-        held = held + ledger.orders[t]
+        held = held + orders[t]
         gained += (held * (case.market.day[t] - 1)).sum()
         held = held * case.market.day[t]
-    scale = CAPITAL + np.abs(ledger.orders).sum()
+    scale = CAPITAL + ledger.traded.sum()
     paid = sum(series.sum() for series in ledger.costs.values())
     assert abs(ledger.value[-1] - CAPITAL - (gained - paid)) < 1e-9 * scale
     assert abs(ledger.gains.sum() - gained) < 1e-9 * scale
@@ -170,10 +170,11 @@ def test_what_is_left_is_what_was_earned_less_what_was_paid(case: Case) -> None:
 @given(CASES)
 @settings(max_examples=150, deadline=None)
 def test_a_second_implementation_agrees(case: Case) -> None:
-    ledger, (values, orders, paid) = run(case), one_by_one(case, CAPITAL)
+    (ledger, ordered), (values, orders, paid) = run(case), one_by_one(case, CAPITAL)
     scale = CAPITAL + np.abs(np.asarray(orders)).sum()
     np.testing.assert_allclose(ledger.value, values, rtol=0, atol=1e-10 * scale)
-    np.testing.assert_allclose(ledger.orders, orders, rtol=0, atol=1e-10 * scale)
+    np.testing.assert_allclose(ordered, orders, rtol=0, atol=1e-10 * scale)
+    np.testing.assert_allclose(ledger.traded, np.abs(np.asarray(orders)).sum(1), rtol=0, atol=1e-10 * scale)
     assert ledger.costs.keys() == paid.keys()
     for name, series in paid.items():
         np.testing.assert_allclose(ledger.costs[name], series, rtol=0, atol=1e-10 * scale)
@@ -189,7 +190,7 @@ def test_nothing_later_changes_what_was_done(case: Case, data: st.DataObject) ->
 
     def other(values: Matrix, first: int) -> Matrix:
         changed = values.copy()
-        changed[first:] = rng.uniform(0.5, 1.5, changed[first:].shape) * (np.nanmax(np.abs(values)) + 1)
+        changed[first:] = rng.uniform(0.5, 1.5, changed[first:].shape) * (np.abs(np.nan_to_num(values)).max() + 1)
         return changed
 
     closed = market.trades.copy()
@@ -215,18 +216,20 @@ def test_nothing_later_changes_what_was_done(case: Case, data: st.DataObject) ->
             paid=np.where(case.exits.row > day, 0.123, case.exits.paid),
         ),
     )
-    before, after = run(case), run(later)
+    (before, done), (after, redone) = run(case), run(later)
     until = slice(0, day + 1)
-    np.testing.assert_array_equal(before.value[until], after.value[until])
-    np.testing.assert_array_equal(before.orders[until], after.orders[until])
-    np.testing.assert_array_equal(before.asked[until], after.asked[until])
+    np.testing.assert_array_equal(done[until], redone[until])
+    for name in ("value", "gains", "traded", "asked"):
+        np.testing.assert_array_equal(getattr(before, name)[until], getattr(after, name)[until])
+    for name, series in before.costs.items():
+        np.testing.assert_array_equal(series[until], after.costs[name][until])
 
 
 @given(CASES)
 @settings(max_examples=150, deadline=None)
 def test_no_order_passes_the_limit_and_what_does_not_fit_is_written_down(case: Case) -> None:
-    ledger = run(case)
-    size = np.abs(ledger.orders)
+    ledger, orders = run(case)
+    size = np.abs(orders)
     assert (size[1:] <= case.charges.largest * case.market.volume[:-1] * (1 + 1e-12)).all()
     assert not size[~case.market.trades].any()
     assert (ledger.asked - size.sum(1) >= -1e-9 * (1 + ledger.asked)).all()
@@ -237,8 +240,8 @@ def test_an_order_waits_for_the_next_open() -> None:
     weights = np.full((6, 1), np.nan)
     weights[2] = 1
     market = still(6, 1, night=np.full((6, 1), 2.0), day=np.full((6, 1), 2.0))
-    ledger = simulate(market, weights, without_costs(6, 1), NOBODY, CAPITAL)
-    assert np.flatnonzero(ledger.orders[:, 0]).tolist() == [3]
+    ledger, orders = simulate(market, weights, without_costs(6, 1), NOBODY, CAPITAL)
+    assert np.flatnonzero(orders[:, 0]).tolist() == [3]
     np.testing.assert_allclose(ledger.value / CAPITAL, [1, 1, 1, 2, 8, 32])
 
 
@@ -246,8 +249,9 @@ def test_an_order_that_does_not_fit_is_cut_and_the_rest_is_told() -> None:
     weights = np.full((4, 2), np.nan)
     weights[0] = [0.5, 0.5]
     market = still(4, 2, volume=np.full((4, 2), [1e6, 1e8]))
-    ledger = simulate(market, weights, without_costs(4, 2, largest=0.025), NOBODY, CAPITAL)
-    np.testing.assert_allclose(ledger.orders[1], [25_000, 500_000])
+    ledger, orders = simulate(market, weights, without_costs(4, 2, largest=0.025), NOBODY, CAPITAL)
+    np.testing.assert_allclose(orders[1], [25_000, 500_000])
+    assert ledger.traded[1] == pytest.approx(525_000)
     assert ledger.asked[1] == pytest.approx(1_000_000)
     assert ledger.asked[2:].sum() == 0  # nobody insists before the next decision
 
@@ -256,9 +260,9 @@ def test_an_asset_without_a_price_keeps_its_value_and_cannot_be_sold() -> None:
     weights = np.array([[1.0], [0.0], [np.nan], [0.0], [np.nan]])
     trades = np.array([[True], [True], [False], [False], [True]])
     night = np.array([[1.0], [1.0], [1.0], [1.0], [0.8]])  # the first price after the gap holds the whole move
-    ledger = simulate(still(5, 1, trades=trades, night=night), weights, without_costs(5, 1), NOBODY, CAPITAL)
+    ledger, orders = simulate(still(5, 1, trades=trades, night=night), weights, without_costs(5, 1), NOBODY, CAPITAL)
     np.testing.assert_allclose(ledger.value, CAPITAL * np.array([1, 1, 1, 1, 0.8]))
-    np.testing.assert_allclose(ledger.orders[:, 0], CAPITAL * np.array([0, 1, 0, 0, -0.8]))
+    np.testing.assert_allclose(orders[:, 0], CAPITAL * np.array([0, 1, 0, 0, -0.8]))
     np.testing.assert_allclose(ledger.asked, CAPITAL * np.array([0, 1, 1, 0, 0.8]))
 
 
@@ -271,17 +275,17 @@ def test_who_stops_trading_pays_the_day_after_its_last_price(paid: float, left: 
     weights[0] = 1
     trades = np.array([[True], [True], [True], [False], [False]])
     exits = Exits(row=np.array([3]), column=np.array([0]), paid=np.array([paid]))
-    ledger = simulate(still(5, 1, trades=trades), weights, without_costs(5, 1), exits, CAPITAL)
+    ledger, _ = simulate(still(5, 1, trades=trades), weights, without_costs(5, 1), exits, CAPITAL)
     np.testing.assert_allclose(ledger.value, CAPITAL * np.array([1, 1, 1, left, left]))
-    np.testing.assert_allclose(ledger.exits, CAPITAL * np.array([0, 0, 0, left - 1, 0]))
+    np.testing.assert_allclose(ledger.gains, CAPITAL * np.array([0, 0, 0, left - 1, 0]))
 
 
 def test_the_money_of_who_was_bought_is_invested_again() -> None:
     weights = np.array([[0.5, 0.5], [np.nan] * 2, [0.0, 1.0], [np.nan] * 2])
     trades = np.array([[True, True], [True, True], [False, True], [False, True]])
     exits = Exits(row=np.array([2]), column=np.array([0]), paid=np.array([1.0]))
-    ledger = simulate(still(4, 2, trades=trades), weights, without_costs(4, 2), exits, CAPITAL)
-    np.testing.assert_allclose(ledger.orders[3], [0, 500_000])
+    _, orders = simulate(still(4, 2, trades=trades), weights, without_costs(4, 2), exits, CAPITAL)
+    np.testing.assert_allclose(orders[3], [0, 500_000])
 
 
 def test_a_short_sale_gains_when_the_price_falls_and_pays_the_loan() -> None:
@@ -289,7 +293,7 @@ def test_a_short_sale_gains_when_the_price_falls_and_pays_the_loan() -> None:
     weights[0] = -1
     market = still(3, 1, night=np.array([[1.0], [1.0], [0.9]]))
     charges = without_costs(3, 1, loan=np.array([0, 0, 0.001]), interest=np.array([0, 0.5, 0.01]))
-    ledger = simulate(market, weights, charges, NOBODY, CAPITAL)
+    ledger, _ = simulate(market, weights, charges, NOBODY, CAPITAL)
     # interest of the first night on the capital, and of the second on the capital and on what the sale brought
     assert ledger.value[1] == pytest.approx(1.5 * CAPITAL)
     assert ledger.costs["loan"][2] == pytest.approx(0.001 * 1.5 * CAPITAL)
@@ -299,27 +303,26 @@ def test_a_short_sale_gains_when_the_price_falls_and_pays_the_loan() -> None:
 def test_who_owes_more_than_it_has_closes_everything_and_never_trades_again() -> None:
     weights = np.full((6, 1), -1.0)
     market = still(6, 1, night=np.array([[1.0], [1.0], [3.0], [1.0], [1.0], [1.0]]))
-    ledger = simulate(market, weights, without_costs(6, 1), NOBODY, CAPITAL)
+    ledger, orders = simulate(market, weights, without_costs(6, 1), NOBODY, CAPITAL)
     np.testing.assert_allclose(ledger.value, CAPITAL * np.array([1, 1, -1, -1, -1, -1]))
-    np.testing.assert_allclose(ledger.orders[:, 0], CAPITAL * np.array([0, -1, 3, 0, 0, 0]))
+    np.testing.assert_allclose(orders[:, 0], CAPITAL * np.array([0, -1, 3, 0, 0, 0]))
 
 
 def test_without_costs_and_with_fixed_weights_it_is_buying_and_holding(small_panel: Panel) -> None:
-    market = Market.of(small_panel)
     start = 300
-    whole = replace(market, **{name: getattr(market, name)[start:] for name in ("night", "day", "trades")})
-    whole = replace(whole, volume=np.full(whole.night.shape, 1e15), deviation=whole.night * 0)
+    whole = Market.of(small_panel).between(start, len(small_panel.sessions) - 1)
     length, width = whole.night.shape
+    whole = replace(whole, volume=np.full((length, width), 1e15))
     free = without_costs(length, width)
     grown = np.exp(np.nancumsum(small_panel.returns[start + 1 :], 0))
     one = np.zeros((length, width))
     one[:, small_panel.market] = 1  # decided again at every close
-    ledger = simulate(whole, one, free, NOBODY, CAPITAL)
+    ledger, _ = simulate(whole, one, free, NOBODY, CAPITAL)
     first = np.exp(small_panel.overnight[start + 1, small_panel.market])  # the order arrives after the first night
     np.testing.assert_allclose(ledger.value[1:] / CAPITAL, grown[:, small_panel.market] / first, rtol=1e-12)
     several = np.full((length, width), np.nan)
-    several[0] = np.arange(width) / np.arange(width).sum()  # decided once
-    ledger = simulate(whole, several, free, NOBODY, CAPITAL)
+    several[0] = 2 * np.arange(width) / (width * (width - 1))  # decided once, and they add up to one
+    ledger, _ = simulate(whole, several, free, NOBODY, CAPITAL)
     after = grown / np.exp(small_panel.overnight[start + 1])
     held = np.where(np.isfinite(small_panel.overnight[start + 1]), several[0], 0)
     left = 1 - held.sum() + (np.nan_to_num(after) * held).sum(1)
@@ -336,9 +339,13 @@ def test_it_agrees_with_bt() -> None:
     drawn = np.abs(rng.standard_normal((length // 5, width)))
     weights[::5] = 0.9 * drawn / drawn.sum(1, keepdims=True)
     night = np.vstack([np.ones((1, width)), prices[1:] / prices[:-1]])
-    ours = simulate(
+    ours, _ = simulate(
         still(length, width, night=night), weights, without_costs(length, width, commission=fee), NOBODY, CAPITAL
     )
+
+    def commission(quantity: float, price: float) -> float:
+        return abs(quantity) * price * fee
+
     days = pd.bdate_range("2010-01-04", periods=length)
     table = pd.DataFrame(prices, days, [f"a{n}" for n in range(width)])
     target = pd.DataFrame(weights, days, table.columns).shift(1).dropna(how="all")
@@ -348,7 +355,7 @@ def test_it_agrees_with_bt() -> None:
         table,
         initial_capital=CAPITAL,
         integer_positions=False,
-        commissions=lambda quantity, price: abs(quantity) * price * fee,
+        commissions=commission,
         progress_bar=False,
     )
     bt.run(test)
