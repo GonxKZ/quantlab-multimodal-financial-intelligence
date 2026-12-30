@@ -30,6 +30,7 @@ dev = [
   "pytest>=9.2", "pytest-xdist>=3.8", "hypothesis>=6.177", "pyright>=1.1.414", "ruff>=0.17", "pandas-stubs>=3.1",
   "scipy-stubs>=1.18", "scoringrules>=0.12", "bt>=1.4.1",
   "pybind11>=3.0", # the tests of the native kernel build it again with sanitizers, outside the package
+  "clang-format>=23.1", "clang-tidy>=23.1", # `make native-lint` reads its source with them
   "pyyaml>=6.0", # the tests of the workflows read them
 ]
 security = ["bandit>=1.9", "pip-audit>=2.10", "zizmor>=1.33"]
@@ -96,7 +97,7 @@ ban-relative-imports = "all" # a module has one name, the one that errors, recor
 [tool.pyright]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
-include = ["src", "tests", "scripts"]
+include = ["src", "tests", "scripts", "native"]
 extraPaths = ["src", "scripts"] # the import hook of an editable install is invisible to a type checker
 venvPath = "."
 venv = ".venv"

@@ -54,7 +54,7 @@ jobs:
       - run: make test
 
   native:
-    name: Native kernel with sanitizers
+    name: Native kernel, lint and sanitizers
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -66,6 +66,7 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
       - run: uv sync --frozen --no-install-project
+      - run: make native-lint
       - run: make native
 
   package:

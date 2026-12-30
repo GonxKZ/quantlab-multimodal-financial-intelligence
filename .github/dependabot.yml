@@ -18,7 +18,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directories: [/, /.github/tools] # the image, and the scanners of the security checks
+    directories: [/, /docker/tools] # the image, and the scanners of the security checks
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     commit-message: { prefix: "build(deps)" }

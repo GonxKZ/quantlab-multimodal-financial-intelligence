@@ -2,10 +2,11 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
-.PHONY: help setup check lint types test network native package image image-check security secrets code advisories licences workflows
+.PHONY: help setup check lint types test network native native-lint package image image-check security secrets code advisories licences workflows
 
 RUN := uv run --no-sync
 WORKERS ?= 4# processes of pytest: each one that trains a network holds half a gigabyte
+KERNEL := $(wildcard native/*.hpp native/*.cpp native/tests/*.cpp)
 SCANNER := scripts/ci/tool
 IMAGE := quantlab
 export PYTHONPATH := scripts
@@ -35,6 +36,11 @@ native: ## build the native kernel again with AddressSanitizer and UBSan, and te
 	cmake --preset sanitizers
 	cmake --build --preset sanitizers
 	ctest --preset sanitizers
+
+native-lint: ## clang-format and clang-tidy on the native kernel
+	$(RUN) clang-format --dry-run --Werror $(KERNEL)
+	cmake --preset sanitizers
+	$(RUN) clang-tidy --quiet -p build/sanitizers $(filter %.cpp,$(KERNEL))
 
 package: ## build the wheel and try it in an empty environment
 	rm -rf dist

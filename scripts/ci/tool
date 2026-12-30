@@ -5,9 +5,9 @@ set -euo pipefail
 
 name=$1
 shift
-image=$(awk -v name="$name" '$1 == "FROM" && $4 == name { print $2 }' .github/tools/Dockerfile)
+image=$(awk -v name="$name" '$1 == "FROM" && $4 == name { print $2 }' docker/tools/Dockerfile)
 if [[ -z $image ]]; then
-  echo "error: '$name' is not in .github/tools/Dockerfile" >&2
+  echo "error: '$name' is not in docker/tools/Dockerfile" >&2
   exit 2
 fi
 mkdir -p build/tools

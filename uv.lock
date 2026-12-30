@@ -213,6 +213,26 @@ wheels = [
 ]
 
 [[package]]
+name = "clang-format"
+version = "23.1.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/cc/3c/906895ed91557fb4b22929445ccb4adcc251f976ba493a6b958fe2d56767/clang_format-23.1.8.tar.gz", hash = "sha256:406068d5d7cc02169060700c117a98b07101bf6df4df50be6c4e62eb8c6aa71a", size = 11561, upload-time = "2026-12-16T18:41:44.659Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1f/59/7b2f54f5ea4a46f6b89d9d514070202b5b75a7f7ca4c3da29376c1545bc3/clang_format-23.1.8-py2.py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:c19d177badee30701cdfc7d943102a806bf8455bd5061efda2082f68752ef843", size = 1906809, upload-time = "2026-12-16T18:41:20.638Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/7e/4fd2d3003dba589b3319aadeda80eec399bc87d15260fcc9a8f2d307890e/clang_format-23.1.8-py2.py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:83605a6511a2ff222ef54b08b9fc685727397c62acb3d81dd9cfaeed1acfb693", size = 2920029, upload-time = "2026-12-16T18:41:38.144Z" },
+]
+
+[[package]]
+name = "clang-tidy"
+version = "23.1.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/f9/c3d393126f37b4d9f9286624fff47a5d8130d65074fadaf15dd8a68c287c/clang_tidy-23.1.8.tar.gz", hash = "sha256:ea206e4bfae409d8a66974b21091569d56407aa37ed7301b187143a2d99a0958", size = 12478, upload-time = "2026-12-21T08:11:17.422Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a8/9e/6fd835380ad84182b1c45c5dda71138625093523697940fbe3f9bd1cad14/clang_tidy-23.1.8-py2.py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:d16f6fce21253a8794c0a4b9ac60eb79b60ede5c4386d5b5f853c9fb2ebab61f", size = 45606841, upload-time = "2026-12-21T08:10:38.775Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/ed/45aca43e7cb9ff130382e2bb9101d60923671c32920a95e45ec29b09394a/clang_tidy-23.1.8-py2.py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:3c7e6700872a0b74ac9a5f4ef3bc5eb010f78248c119a10dbe773522d6026a85", size = 48307413, upload-time = "2026-12-21T08:11:06.756Z" },
+]
+
+[[package]]
 name = "click"
 version = "8.5.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1470,6 +1490,8 @@ text = [
 [package.dev-dependencies]
 dev = [
     { name = "bt" },
+    { name = "clang-format" },
+    { name = "clang-tidy" },
     { name = "hypothesis" },
     { name = "pandas-stubs" },
     { name = "pybind11" },
@@ -1527,6 +1549,8 @@ provides-extras = ["cpu", "gpu", "text", "foundation", "serve"]
 [package.metadata.requires-dev]
 dev = [
     { name = "bt", specifier = ">=1.4.1" },
+    { name = "clang-format", specifier = ">=23.1" },
+    { name = "clang-tidy", specifier = ">=23.1" },
     { name = "hypothesis", specifier = ">=6.177" },
     { name = "pandas-stubs", specifier = ">=3.1" },
     { name = "pybind11", specifier = ">=3.0" },
