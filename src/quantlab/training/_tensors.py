@@ -30,6 +30,10 @@ def step(optimizer: torch.optim.Optimizer) -> None:
     optimizer.step()  # pyright: ignore[reportUnknownMemberType]
 
 
+def compile_whole(network: torch.nn.Module) -> None:
+    network.compile()  # pyright: ignore[reportUnknownMemberType]
+
+
 def set_seed(seed: int) -> None:
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
 

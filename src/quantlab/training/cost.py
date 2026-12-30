@@ -28,7 +28,7 @@ from quantlab import discovery, models, provenance, sessions
 from quantlab.contracts.models import FitReport, FitWindow, Runtime, Strict
 from quantlab.contracts.panel import HORIZONS, AssetKind, Compact, Panel
 from quantlab.rolling import smooth
-from quantlab.training._tensors import card
+from quantlab.training._tensors import card, compile_whole
 from quantlab.training.forecaster import Lesson, NeuralForecaster
 from quantlab.training.interfaces import TrainingParams
 
@@ -89,7 +89,7 @@ def epochs(
     model = built(name, runtime, {**training, "epochs": 1})
     lesson = model.prepare(panel, FitWindow(0, len(panel.sessions) - 1))
     if compiled:
-        model.network.compile()
+        compile_whole(model.network)
     (first, _), (second, report) = _timed(model, lesson), _timed(model, lesson)
     return Epochs(first, second, report.parameters or 0, card()[1] if runtime.device == "cuda" else None)
 
