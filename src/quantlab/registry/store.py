@@ -20,11 +20,13 @@ from quantlab import files
 from quantlab.config import NAME, digest
 from quantlab.contracts.models import Strict
 from quantlab.errors import UnknownNameError, UserError
+from quantlab.registry.cards import Card
 
 CHAMPION: Final = "champion"
 SUMS: Final = "SHA256SUMS"
 NUMBER: Final = re.compile(r"[0-9]{6}")
 ALIAS: Final = re.compile(r"[a-z][a-z0-9_-]*")
+type Event = Literal["moved", "alarm", "decided"]
 
 
 class AlteredVersionError(UserError, ValueError):
@@ -36,7 +38,7 @@ class Entry(Strict):
 
     at: datetime
     by: str
-    event: Literal["moved", "alarm", "decided"]
+    event: Event
     version: int
     alias: str | None = None
     reason: str
@@ -90,6 +92,17 @@ class Registry:
             raise AlteredVersionError(f"{name} {version} is not what was registered: look at {', '.join(names)}")
         return folder
 
+    def open(self, name: str, version: int) -> tuple[Path, Card]:
+        """Folder and card of a version, once every byte of it has been checked."""
+        folder = self.place(name, version)
+        try:
+            card = Card.model_validate_json((folder / "card.json").read_text(encoding="utf-8"))
+        except (OSError, ValidationError) as error:
+            raise AlteredVersionError(f"the card of {name} {version} cannot be read by this program") from error
+        if (card.name, card.version) != (name, version):
+            raise AlteredVersionError(f"the card of {name} {version} says that it is {card.name} {card.version}")
+        return folder, card
+
     def find(self, reference: str) -> tuple[str, int]:
         """`volatility@champion`, `volatility@3` or, for its champion, `volatility`."""
         name, _, which = reference.partition("@")
@@ -117,7 +130,10 @@ class Registry:
             return ()
         entries: list[Entry] = []
         before = ""
-        for number, line in enumerate(file.read_bytes().split(b"\n")[:-1], start=1):
+        *lines, rest = file.read_bytes().split(b"\n")
+        if rest:
+            raise AlteredVersionError(f"the last line of the history of {name} is cut")
+        for number, line in enumerate(lines, start=1):
             try:
                 entry = Entry.model_validate_json(line)
             except ValidationError as error:
@@ -128,19 +144,16 @@ class Registry:
             before = entry.chain
         return tuple(entries)
 
-    def move(self, name: str, alias: str, version: int, reason: str, by: str) -> Entry:
-        """Point an alias to a version. `quantlab.registry.promotion` says who may be the champion."""
-        if not ALIAS.fullmatch(alias):
-            raise UserError("an alias is made of small letters, numbers and dashes, and starts with a letter")
-        self.place(name, version)
-        return self.write(name, "moved", version, reason, by, alias)
+    def write(self, name: str, event: Event, version: int, reason: str, by: str, alias: str | None = None) -> Entry:
+        """Add a line to the history. The file is replaced whole: a power cut leaves the old one or the new one.
 
-    def write(
-        self, name: str, event: Literal["moved", "alarm", "decided"], version: int, reason: str, by: str, alias: str | None = None
-    ) -> Entry:
-        """Add a line to the history. The file is replaced whole: a power cut leaves the old one or the new one."""
+        Who may be the champion is not decided here but in `quantlab.registry.promotion`.
+        """
         if not reason.strip():
             raise UserError("say why: the reason stays in the history")
+        if alias is not None and not ALIAS.fullmatch(alias):
+            raise UserError("an alias is made of small letters, numbers and dashes, and starts with a letter")
+        self.place(name, version)
         folder = self._folder(name)
         with files.alone(folder / ".lock"):
             before = self.log(name)

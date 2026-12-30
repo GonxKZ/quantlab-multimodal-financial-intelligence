@@ -1,0 +1,48 @@
+# The short study with a stretch of service: B ends in the middle of a block, and the sealed period waits until 2016-07.
+reader = "synthetic"
+data_version = "0"
+market = "SPX"
+evaluated_rank = 5
+left_out = ["GLX"]
+
+[spans.A]
+panel_from = 2010-01-04
+fit_from = 2010-01-04
+first = 2012-01-03
+last = 2012-12-31
+
+[spans.stack]
+panel_from = 2010-01-04
+fit_from = 2010-01-04
+first = 2012-01-03
+last = 2012-12-31
+
+[spans.B]
+panel_from = 2010-01-04
+fit_from = 2010-01-04
+first = 2013-01-02
+last = 2014-10-31
+text_cutoff = 2013-12-31
+
+[spans.test]
+panel_from = 2010-01-04
+fit_from = 2010-01-04
+first = 2016-07-01
+last = 2016-12-30
+text_cutoff = 2014-12-31
+
+[scored.A]
+first = 2012-07-02
+last = 2012-12-31
+
+[scored.B]
+first = 2014-01-02
+last = 2014-10-31
+
+[scored.1]
+first = 2016-07-01
+last = 2016-09-30
+
+[scored.2]
+first = 2016-10-03
+last = 2016-12-30
