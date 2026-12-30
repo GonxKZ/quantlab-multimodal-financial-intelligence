@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
-.PHONY: help setup check lint types test network native native-lint package image image-check security secrets code advisories licences workflows
+.PHONY: help setup check lint types test network native native-lint bench package image image-check security secrets code advisories licences workflows
 
 RUN := uv run --no-sync
 WORKERS ?= 4# processes of pytest: each one that trains a network holds half a gigabyte
@@ -41,6 +41,9 @@ native-lint: ## clang-format and clang-tidy on the native kernel
 	$(RUN) clang-format --dry-run --Werror $(KERNEL)
 	cmake --preset sanitizers
 	$(RUN) clang-tidy --quiet -p build/sanitizers $(filter %.cpp,$(KERNEL))
+
+bench: ## how many times faster the native kernel is than arch and SciPy, on this machine
+	OPENBLAS_NUM_THREADS=1 $(RUN) python native/bench.py
 
 package: ## build the wheel and try it in an empty environment
 	rm -rf dist

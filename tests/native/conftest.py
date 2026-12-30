@@ -1,20 +1,12 @@
-import importlib
+"""CTest names the kernel that it has just built with sanitizers, and it takes the place of the one in the package."""
+
 import importlib.util
 import os
-from types import ModuleType
+import sys
 
-import pytest
-
-
-@pytest.fixture(scope="session")
-def native() -> ModuleType:
-    """The kernel inside the package, or the one that CTest has just built with sanitizers."""
-    file = os.environ.get("QUANTLAB_NATIVE")
-    if file is None:
-        return importlib.import_module("quantlab._native")
-    spec = importlib.util.spec_from_file_location("_native", file)
+if (file := os.environ.get("QUANTLAB_NATIVE")) is not None:
+    spec = importlib.util.spec_from_file_location("quantlab._native", file)
     assert spec is not None
     assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module

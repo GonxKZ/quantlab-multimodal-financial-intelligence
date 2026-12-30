@@ -1,4 +1,5 @@
-# Every group that looks for mistakes, without the rules that a numeric kernel breaks on purpose.
+# Every group that looks for mistakes, without the rules that a numeric kernel breaks on purpose, nor the ones about style
+# that clang-format or the Google guide already settle.
 Checks: >-
   -*,
   bugprone-*,
@@ -16,9 +17,14 @@ Checks: >-
   -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -cppcoreguidelines-pro-bounds-constant-array-index,
   -modernize-use-trailing-return-type,
+  -readability-braces-around-statements,
   -readability-function-cognitive-complexity,
   -readability-identifier-length,
+  -readability-isolate-declaration,
   -readability-magic-numbers,
-  -readability-math-missing-parentheses
+  -readability-math-missing-parentheses,
+  -readability-trailing-comma
+CheckOptions:
+  misc-include-cleaner.IgnoreHeaders: "pybind11/.*" # its manual asks for the general header, not for the ones inside
 WarningsAsErrors: "*"
 HeaderFilterRegex: "/native/"

@@ -26,8 +26,8 @@ def compute(panel: Panel, tables: TableReader) -> dict[str, Compact]:
     return {"young": np.repeat(probability[:, None], len(panel.assets), 1).astype(np.float32)}
 
 
-def young(level: Matrix) -> Matrix:
-    """[T] probability that the regime of each session is at most `YOUNG` sessions old; NaN for the first ones."""
+def young(level: Matrix, youngest: int = YOUNG, least: int = LEAST) -> Matrix:
+    """[T] probability that the regime of each session is at most `youngest` sessions old; NaN for the first ones."""
     out = np.full(len(level), np.nan)
     ages = np.arange(OLDEST + 1)
     trust, shape = TRUST + ages, SHAPE + ages / 2  # of a regime that has seen that many sessions
@@ -48,8 +48,8 @@ def young(level: Matrix) -> Matrix:
                 share = np.r_[share[: OLDEST - 1], share[OLDEST - 1 :].sum()]
                 centre, spread = np.r_[centre[:OLDEST], centre[-1]], np.r_[spread[:OLDEST], spread[-1]]
             seen += 1
-        if seen >= LEAST:
-            out[t] = share[:YOUNG].sum()
+        if seen >= least:
+            out[t] = share[:youngest].sum()
     return out
 
 

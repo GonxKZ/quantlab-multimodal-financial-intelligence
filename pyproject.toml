@@ -73,7 +73,7 @@ explicit = true
 
 [tool.ruff]
 line-length = 120
-src = ["src", "scripts"]
+src = ["src", "scripts", "native"]
 target-version = "py312"
 
 [tool.ruff.lint]
@@ -98,14 +98,15 @@ ban-relative-imports = "all" # a module has one name, the one that errors, recor
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 include = ["src", "tests", "scripts", "native"]
-extraPaths = ["src", "scripts"] # the import hook of an editable install is invisible to a type checker
+extraPaths = ["src", "scripts", "native"] # the import hook of an editable install is invisible to a type checker
 venvPath = "."
 venv = ".venv"
 reportMissingTypeStubs = false
+reportMissingModuleSource = false # the native kernel is compiled inside the installed package: here is only its stub
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "scripts"]
+pythonpath = ["src", "scripts", "native"] # the last one, for the benchmark
 addopts = "--import-mode=importlib --strict-markers --strict-config -m 'not network and not gpu'"
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 markers = [

@@ -41,8 +41,9 @@ py::array_t<double> fit_windows(const Array& windows, bool tilted, int starts, u
   const std::span<double> out(result.mutable_data(), rows * kColumns);
   {
     const py::gil_scoped_release release;
-    std::vector<std::jthread> pool;
     const std::size_t workers = std::min<std::size_t>(threads, rows);
+    std::vector<std::jthread> pool;
+    pool.reserve(workers);
     for (std::size_t k = 0; k < workers; ++k) {
       pool.emplace_back([=] {
         for (std::size_t i = k; i < rows; i += workers) {
@@ -57,7 +58,8 @@ py::array_t<double> fit_windows(const Array& windows, bool tilted, int starts, u
 double evaluate(const Array& window, double omega, double gain, double loss, double beta, double nu) {
   if (window.ndim() != 1 || window.shape(0) == 0)
     throw py::value_error("a window is one row of returns, and not empty");
-  return quantlab::evaluate({omega, gain, loss, beta, nu}, {window.data(), static_cast<std::size_t>(window.shape(0))});
+  return quantlab::evaluate({.omega = omega, .gain = gain, .loss = loss, .beta = beta, .nu = nu},
+                            {window.data(), static_cast<std::size_t>(window.shape(0))});
 }
 
 }  // namespace

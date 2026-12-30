@@ -16,6 +16,12 @@ constexpr double kLightest = 2.05, kSpan = 497.95;  // nu from 2.05 to 500, the 
 double sigmoid(double x) { return 1.0 / (1.0 + std::exp(-x)); }
 double logit(double x) { return std::log(x / (1.0 - x)); }
 
+// Logarithm of the gamma function. `std::lgamma` also writes the sign in a global variable, and here there are threads.
+double log_gamma(double x) {
+  int sign = 0;
+  return lgamma_r(x, &sign);
+}
+
 double digamma(double x) {
   double shift = 0.0;
   for (; x < 6.0; x += 1.0) shift -= 1.0 / x;
@@ -110,7 +116,7 @@ Reading Window::walk(const Garch& g, Gradient* gradient) const {
     const double slope = 0.5 * digamma(c) - 0.5 * digamma(0.5 * g.nu) - 0.5 / room;
     *gradient = {total[0], total[1], total[2], total[3], 0.5 * tails - c * shares / room - seen_ * slope};
   }
-  const double constant = std::lgamma(c) - std::lgamma(0.5 * g.nu) - 0.5 * std::log(std::numbers::pi * room);
+  const double constant = log_gamma(c) - log_gamma(0.5 * g.nu) - 0.5 * std::log(std::numbers::pi * room);
   return {.value = 0.5 * log_variances + c * tails - seen_ * constant, .next = h};
 }
 

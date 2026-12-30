@@ -26,7 +26,7 @@ def panel_of() -> Build:
             symbols=names,
             kinds=(AssetKind.STOCK,) * columns,
             market=0,
-            rank=np.where(there, np.arange(1, columns + 1), 0).astype(np.int16),
+            rank=np.where(there, np.arange(1, columns + 1, dtype=np.int16), 0),
             variance=variance,
             returns=np.where(there, 0.0, np.nan) if returns is None else returns,
             overnight=np.where(there, 0.0, np.nan),

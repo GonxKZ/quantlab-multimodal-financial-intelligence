@@ -3,14 +3,18 @@
 #include "garch.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <cstdio>
+#include <cstddef>
 #include <exception>
+#include <format>
+#include <iostream>
 #include <limits>
 #include <numbers>
 #include <random>
 #include <source_location>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -22,18 +26,20 @@ using quantlab::Window;
 constexpr double kNothing = std::numeric_limits<double>::quiet_NaN();
 constexpr Garch kTruth{.omega = 2e-6, .gain = 0.04, .loss = 0.12, .beta = 0.9, .nu = 6};
 
-int failures = 0;
+int& failures() {
+  static int count = 0;
+  return count;
+}
 
-void expect(bool holds, const char* what, std::source_location where = std::source_location::current()) {
+void expect(bool holds, std::string_view what, std::source_location where = std::source_location::current()) {
   if (holds) return;
-  ++failures;
-  std::fprintf(stderr, "%s:%u: %s\n", where.function_name(), where.line(), what);
+  ++failures();
+  std::cerr << std::format("{}:{}: {}\n", where.function_name(), where.line(), what);
 }
 
 void close(double said, double wanted, double tolerance, std::source_location where = std::source_location::current()) {
-  if (std::abs(said - wanted) <= tolerance * std::max(1.0, std::abs(wanted))) return;
-  ++failures;
-  std::fprintf(stderr, "%s:%u: %.12g is not %.12g\n", where.function_name(), where.line(), said, wanted);
+  const bool near = std::abs(said - wanted) <= tolerance * std::max(1.0, std::abs(wanted));
+  expect(near, std::format("{} is not {}", said, wanted), where);
 }
 
 // Returns of a GJR process with Student-t errors.
@@ -55,6 +61,11 @@ std::vector<double> with_gaps(std::vector<double> returns) {
   return returns;
 }
 
+double log_gamma(double x) {
+  int sign = 0;
+  return lgamma_r(x, &sign);
+}
+
 // The same likelihood written as in a textbook, one density after another.
 double definition(const Garch& g, std::span<const double> returns, double before) {
   const double half = 0.5 * (g.gain + g.loss) + g.beta;
@@ -64,7 +75,7 @@ double definition(const Garch& g, std::span<const double> returns, double before
       h = g.omega + half * h;
       continue;
     }
-    sum -= std::lgamma((g.nu + 1) / 2) - std::lgamma(g.nu / 2) - 0.5 * std::log(std::numbers::pi * (g.nu - 2) * h) -
+    sum -= log_gamma((g.nu + 1) / 2) - log_gamma(g.nu / 2) - 0.5 * std::log(std::numbers::pi * (g.nu - 2) * h) -
            (g.nu + 1) / 2 * std::log(1 + y * y / (h * (g.nu - 2)));
     h = g.omega + (y < 0 ? g.loss : g.gain) * y * y + g.beta * h;
   }
@@ -100,11 +111,11 @@ void the_gradient_is_the_derivative() {
     quantlab::Gradient exact{};
     const double value = window.read(g, &exact).value;
     close(value, window.read(g).value, 1e-12);
-    double Garch::* const members[] = {&Garch::omega, &Garch::gain, &Garch::loss, &Garch::beta, &Garch::nu};
+    constexpr std::array members{&Garch::omega, &Garch::gain, &Garch::loss, &Garch::beta, &Garch::nu};
     for (std::size_t i = 0; i < exact.size(); ++i) {
       Garch more = g, less = g;
-      more.*members[i] += 1e-6;
-      less.*members[i] -= 1e-6;
+      more.*members.at(i) += 1e-6;
+      less.*members.at(i) -= 1e-6;
       close(exact.at(i), (window.read(more).value - window.read(less).value) / 2e-6, 1e-5);
     }
     for (const bool tilted : {false, true}) {
@@ -124,8 +135,8 @@ void the_gradient_is_the_derivative() {
 
 void the_unit_of_the_returns_does_not_matter() {
   const auto returns = simulated(800, 3);
-  std::vector<double> percent;
-  for (const double r : returns) percent.push_back(100 * r);
+  std::vector<double> percent(returns.size());
+  std::ranges::transform(returns, percent.begin(), [](double r) { return 100 * r; });
   const auto one = quantlab::fit(returns, true, 2), other = quantlab::fit(percent, true, 2);
   expect(one && other, "both have a fit");
   if (!one || !other) return;
@@ -166,8 +177,8 @@ void a_series_that_never_moves_has_no_fit() {
 }
 
 void the_strangest_series_give_numbers() {
-  std::vector<double> alternate, jump(500, 1e-9), quiet(1000, 0.0);
-  for (int t = 0; t < 499; ++t) alternate.push_back(t % 2 == 0 ? 0.01 : -0.01);
+  std::vector<double> alternate(499, 0.01), jump(500, 1e-9), quiet(1000, 0.0);
+  for (std::size_t t = 1; t < alternate.size(); t += 2) alternate[t] = -0.01;
   jump.back() = 0.9;
   quiet[500] = 0.01;
   const std::vector<double> infinite{0.01, std::numeric_limits<double>::infinity(), -0.02, 0.01};
@@ -198,8 +209,8 @@ int main() {
     a_series_that_never_moves_has_no_fit();
     the_strangest_series_give_numbers();
   } catch (const std::exception& error) {
-    std::fprintf(stderr, "%s\n", error.what());
+    std::cerr << error.what() << '\n';
     return 1;
   }
-  return failures == 0 ? 0 : 1;
+  return failures() == 0 ? 0 : 1;
 }

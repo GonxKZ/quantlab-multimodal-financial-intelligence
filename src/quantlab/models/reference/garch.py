@@ -54,6 +54,7 @@ class Garch:
         omega, gain, loss, beta, nu = align(self.coefficients, self.assets, panel).T
         persistence = (gain + loss) / 2 + beta
         path = [align(self.state, self.assets, panel)]
+        today: Numbers
         for today in panel.returns[last + 1 : origins[-1] + 1]:
             moved = np.where(today < 0, loss, gain) * today**2 + beta * path[-1]
             path.append(omega + np.where(np.isfinite(today), moved, persistence * path[-1]))

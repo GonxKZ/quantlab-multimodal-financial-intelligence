@@ -6,19 +6,24 @@ session without a price is left out, so the series is the one of the sessions th
 """
 
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
 from scipy.signal import lfilter
-from statsmodels.tsa.arima.estimators.hannan_rissanen import hannan_rissanen
-from statsmodels.tsa.arima.estimators.innovations import innovations_mle
-from statsmodels.tsa.innovations.arma_innovations import arma_loglike
+from statsmodels.tsa.arima.estimators import hannan_rissanen, innovations
+from statsmodels.tsa.innovations import arma_innovations
 
 from quantlab.contracts.forecasts import Forecast
 from quantlab.contracts.models import FitReport, FitWindow, ModelCard, ModelSpec, Runtime, Strict
 from quantlab.contracts.panel import AssetKind, Panel, Rows
 from quantlab.models.reference._by_asset import Numbers, align, load, said, since, store
+
+# `statsmodels` only has types for some of its arguments
+_regressions: Callable[..., Any] = cast("Any", hannan_rissanen).hannan_rissanen
+_likeliest: Callable[..., Any] = cast("Any", innovations).innovations_mle
+_likelihood: Callable[..., float] = cast("Any", arma_innovations).arma_loglike
 
 
 class Params(Strict):
@@ -51,7 +56,7 @@ class Arima:
                 continue
             ar, ma = _estimated(series, most)
             moves = series - series.mean()
-            surprises = np.asarray(lfilter(np.r_[1, -ar], np.r_[1, ma], moves), np.float64)
+            surprises = cast("Numbers", lfilter(np.r_[1, -ar], np.r_[1, ma], moves))
             self.average[n] = series.mean()
             self.weights[n] = np.r_[ar, np.zeros(most - len(ar)), ma, np.zeros(most - len(ma))]
             self.state[n] = np.r_[moves[-most:][::-1], surprises[-most:][::-1]]
@@ -96,23 +101,23 @@ def _after(state: Numbers, move: Numbers, surprise: Numbers) -> Numbers:
 
 def _estimated(series: Numbers, most: int) -> tuple[Numbers, Numbers]:
     """Weights of the past moves and of the past surprises, with the order that explains the series best."""
-    nothing = np.empty(0)
+    nothing: Numbers = np.empty(0)
     if np.ptp(series) == 0:
         return nothing, nothing
     z = (series - series.mean()) / series.std()
-    best = (-2 * float(arma_loglike(z, nothing, nothing, 1.0)), 0, 0)
+    best = (-2 * _likelihood(z, nothing, nothing, 1.0), 0, 0)
     for p in range(most + 1):
         for q in range(most + 1):
             if p == q == 0:
                 continue
-            guess = cast("Any", hannan_rissanen(z, ar_order=p, ma_order=q, demean=False).parameters)
+            guess = _regressions(z, ar_order=p, ma_order=q, demean=False).parameters
             if guess.is_stationary and guess.is_invertible:
-                value = -2 * float(arma_loglike(z, guess.ar_params, guess.ma_params, guess.sigma2)) + 2 * (p + q)
-                best = min(best, (value, p, q))
+                value = _likelihood(z, guess.ar_params, guess.ma_params, guess.sigma2)
+                best = min(best, (2 * (p + q - value), p, q))
     _, p, q = best
     if p == q == 0:
         return nothing, nothing
-    found = cast("Any", innovations_mle(z, order=(p, 0, q), demean=False).parameters)
+    found = _likeliest(z, order=(p, 0, q), demean=False).parameters
     return np.asarray(found.ar_params, np.float64), np.asarray(found.ma_params, np.float64)
 
 
