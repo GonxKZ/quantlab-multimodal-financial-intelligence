@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": { "title": "El recorrido de un dato en QuantLab", "quality_profile": "showcase", "viewBox": [1070, 500], "legend": { "mode": "hidden" } },
+  "stages": [
+    { "label": "Tablas" },
+    { "label": "Panel" },
+    { "label": "Bloque" },
+    { "label": "Ejecución" },
+    { "label": "Medida" }
+  ],
+  "nodes": [
+    { "id": "reader", "type": "database", "label": "readers.synthetic", "sublabel": "mercado inventado", "stage": 0, "row": 1, "width": 150 },
+    { "id": "panel", "type": "backend", "label": "assemble", "sublabel": "panel y variables", "stage": 1, "row": 1, "width": 150 },
+    { "id": "place", "type": "backend", "label": "placing.place", "sublabel": "sesión y activo", "stage": 1, "row": 2, "width": 150 },
+    { "id": "fit", "type": "cloud", "label": "Forecaster.fit", "sublabel": "no ve nada tras t", "stage": 2, "row": 0, "width": 150 },
+    { "id": "predict", "type": "cloud", "label": "Forecaster.predict", "sublabel": "ni nada tras el bloque", "stage": 2, "row": 2, "width": 150 },
+    { "id": "partial", "type": "database", "label": "runs/.partial", "sublabel": "un archivo por bloque", "stage": 3, "row": 2, "width": 150 },
+    { "id": "run", "type": "database", "label": "runs/<id>", "sublabel": "forecasts.parquet", "stage": 3, "row": 1, "width": 150 },
+    { "id": "method", "type": "backend", "label": "methods.combine", "sublabel": "promedia y corrige", "stage": 4, "row": 1, "width": 150 },
+    { "id": "loss", "type": "backend", "label": "losses.qlike", "sublabel": "compara", "stage": 4, "row": 0, "width": 150 }
+  ],
+  "flows": [
+    { "id": "prices", "from": "reader", "to": "panel", "label": "precios", "fromSide": "right", "toSide": "left" },
+    { "id": "dated", "from": "reader", "to": "place", "label": "textos", "fromSide": "bottom", "toSide": "left", "via": [[100, 385]], "labelAt": [170, 385] },
+    { "id": "placed", "from": "place", "to": "panel", "label": "con su fila", "fromSide": "top", "toSide": "bottom", "labelAt": [315, 328] },
+    { "id": "past", "from": "panel", "to": "fit", "label": "hasta t", "fromSide": "right", "toSide": "left" },
+    { "id": "block", "from": "panel", "to": "predict", "label": "el bloque", "fromSide": "right", "toSide": "left" },
+    { "id": "model", "from": "fit", "to": "predict", "label": "modelo", "fromSide": "bottom", "toSide": "top", "labelAt": [530, 271] },
+    { "id": "piece", "from": "predict", "to": "partial", "label": "pronóstico", "fromSide": "right", "toSide": "left" },
+    { "id": "publish", "from": "partial", "to": "run", "label": "de una vez", "fromSide": "top", "toSide": "bottom", "labelAt": [745, 328] },
+    { "id": "said", "from": "run", "to": "method", "label": "semillas", "fromSide": "right", "toSide": "left" },
+    { "id": "variance", "from": "method", "to": "loss", "label": "prevista", "fromSide": "top", "toSide": "bottom", "labelAt": [960, 214] },
+    { "id": "outcome", "from": "panel", "to": "loss", "label": "varianza que hubo", "variant": "dashed", "fromSide": "top", "toSide": "top", "route": "top-channel" }
+  ]
+}

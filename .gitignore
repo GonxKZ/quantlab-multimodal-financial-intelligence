@@ -2,26 +2,26 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
-.venv/
+/.venv/
 .pytest_cache/
 .ruff_cache/
 .hypothesis/
 .coverage
-htmlcov/
+/htmlcov/
 
 # Builds
-build/
-dist/
-cmake-build-*/
+/build/
+/dist/
 *.so
 *.o
 compile_commands.json
 
-# Data, checkpoints and run output stay out of Git
-data/
-artifacts/
-checkpoints/
-mlruns/
+# Data, weights and run output stay out of Git. Folders are anchored: `src/quantlab/registry/` and `results/data/` are not these.
+/data/
+/runs/
+/registry/
+/weights/
+catboost_info/
 *.ckpt
 *.pt
 *.onnx

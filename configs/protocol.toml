@@ -1,0 +1,48 @@
+# Fixed on 28 December 2026, before training any model. Every date is included.
+reader = "store"
+data_version = "unset" # the first complete build writes it here, and nothing trains without it
+market = "SPY"
+evaluated_rank = 100
+left_out = ["IVV"] # follows the same index as SPY
+
+[spans.A]
+panel_from = 2003-01-02
+fit_from = 2004-01-02
+first = 2006-01-03
+last = 2010-12-31
+
+[spans.stack] # the networks that correct another model learn from its forecasts of these years; nothing is scored
+panel_from = 2008-01-02
+fit_from = 2009-01-02
+first = 2011-01-03
+last = 2013-12-31
+
+[spans.B]
+panel_from = 2010-01-04
+fit_from = 2011-01-03
+first = 2014-01-02
+last = 2018-12-31
+text_cutoff = 2014-12-31 # each span reads its texts with the last encoder that knows nothing of what is scored
+
+[spans.test] # sealed: its first year of known outcomes is the end of B
+panel_from = 2010-01-04
+fit_from = 2011-01-03
+first = 2019-01-02
+last = 2026-12-23
+text_cutoff = 2018-12-31
+
+[scored.A]
+first = 2008-01-02
+last = 2010-12-31
+
+[scored.B]
+first = 2015-01-02
+last = 2018-12-31
+
+[scored.1]
+first = 2019-01-02
+last = 2025-01-15
+
+[scored.2]
+first = 2025-01-16
+last = 2026-12-23

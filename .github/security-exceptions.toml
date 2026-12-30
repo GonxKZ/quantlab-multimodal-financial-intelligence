@@ -1,0 +1,21 @@
+# Advisories without a fixed version that this project cannot reach. The security checks read this file: they fail on
+# the day after `expires`, and also when an exception covers nothing any more. Nobody extends a date without looking for
+# a new version first.
+
+[[advisory]]
+id = "CVE-2026-92786"
+aliases = ["GHSA-fhjh-xqqj-cjf5"]
+package = "lightgbm"
+reason = """\
+LightGBM writes out of bounds when it computes SHAP contributions with a text model that somebody tampered with. \
+Nothing here asks for contributions, and a stored model is only opened when its digest is the one of its record."""
+expires = 2027-03-31
+
+[[advisory]]
+id = "CVE-2026-137940"
+aliases = ["GHSA-rr9w-vmjp-9cg9"]
+package = "pillow"
+reason = """\
+A division in ImageMath closes the process. Pillow only comes with matplotlib, which does not use that module, and \
+nothing here opens an image."""
+expires = 2027-03-31

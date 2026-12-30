@@ -1,0 +1,12 @@
+# Only what the image is built from; `docker build` does not see anything else.
+*
+!pyproject.toml
+!uv.lock
+!CMakeLists.txt
+!LICENSE
+!README.md
+!native
+!src
+!configs
+**/__pycache__
+**/*.so

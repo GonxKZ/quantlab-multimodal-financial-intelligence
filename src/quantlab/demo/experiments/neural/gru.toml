@@ -1,0 +1,19 @@
+id = "neural.gru"
+hypothesis = "A network this small learns something in two epochs"
+seeds = { B = 2 }
+
+[model]
+name = "neural.gru"
+
+[model.params.network]
+width = 8
+
+[model.params.training]
+context = 21
+batch = 256
+epoch_windows = 1024
+epochs = 2
+
+[refit]
+window = "expanding"
+every = 504

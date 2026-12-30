@@ -1,0 +1,2 @@
+id = "reference.average"
+parts = ["reference.ewma", "reference.log_har"]

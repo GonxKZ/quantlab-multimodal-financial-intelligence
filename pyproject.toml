@@ -1,0 +1,113 @@
+[project]
+name = "quantlab"
+version = "0.1.0"
+description = "Probabilistic forecasts of volatility and tail risk on point-in-time market data"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "GONZALO GARCÍA LAMA" }]
+requires-python = "==3.12.*"
+dependencies = [
+  "numpy>=2.5.5", "scipy>=1.18.1", "pandas>=3.1.2", "polars>=2.2", "pyarrow>=26.0.1",
+  "scikit-learn>=1.10", "quantile-forest>=1.5", "statsmodels>=0.15", "arch>=9", "ruptures>=1.1.10",
+  "lightgbm>=4.7", "catboost>=1.2.10", "exchange-calendars>=4.13.4",
+  "pydantic>=2.14", "pydantic-settings>=2.16", "safetensors>=0.8", "skops>=0.16",
+  "httpx>=0.29", "python-calamine>=0.11", "matplotlib>=3.11",
+]
+
+[project.optional-dependencies]
+cpu = ["torch>=2.15", "xgboost-cpu>=3.4"]
+gpu = ["torch>=2.15", "xgboost>=3.4"]
+text = ["transformers>=5.27", "tokenizers>=0.23"]
+foundation = ["chronos-forecasting>=3", "timesfm>=3.0.2", "uni2ts==2.0.0"]
+serve = ["fastapi>=0.168,<0.169", "uvicorn>=0.58,<0.59", "prometheus-client>=0.27"]
+
+[project.scripts]
+quantlab = "quantlab.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2", "pytest-xdist>=3.8", "hypothesis>=6.177", "pyright>=1.1.414", "ruff>=0.17", "pandas-stubs>=3.1",
+  "scipy-stubs>=1.18", "scoringrules>=0.12", "bt>=1.4.1",
+  "pybind11>=3.0", # the tests of the native kernel build it again with sanitizers, outside the package
+  "pyyaml>=6.0", # the tests of the workflows read them
+]
+security = ["bandit>=1.9", "pip-audit>=2.10", "zizmor>=1.33"]
+
+[build-system]
+requires = ["scikit-build-core>=0.12", "pybind11>=3.0"]
+build-backend = "scikit_build_core.build"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+build-dir = "build/{wheel_tag}"
+wheel.packages = ["src/quantlab"]
+cmake.build-type = "Release"
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
+exclude-newer = "1 week"
+override-dependencies = [
+  { package = { name = "uni2ts", version = "2.0.0" }, dependencies = [
+      "torch>=2.15", "numpy>=2.5", "scipy>=1.18", "einops>=0.8", "jaxtyping>=0.3" ] },
+]
+exclude-dependencies = [
+  { package = { name = "uni2ts", version = "2.0.0" }, dependencies = [
+      "jax", "lightning", "gluonts", "datasets", "hydra-core", "orjson", "tensorboard", "multiprocess", "python-dotenv" ] },
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", extra = "cpu" }, { index = "pytorch-cu132", extra = "gpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.ruff]
+line-length = 120
+src = ["src", "scripts"]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+  "ARG", "B", "C4", "DTZ", "E", "F", "FBT", "I", "N", "NPY", "PERF", "PLC", "PLE", "PLW", "PT", "PTH", "RET", "RUF",
+  "S", "SIM", "TID", "TRY", "UP",
+]
+ignore = [
+  "ARG001", "ARG002", # a contract fixes the arguments, and not every component needs them all
+  "TRY003",           # the message of an error belongs where the error is raised
+]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all" # a module has one name, the one that errors, records and searches use
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/**" = ["S603"] # they start other programs, with arguments written here
+"src/quantlab/commands/**" = ["PLC0415"] # `run` imports what it needs: every command is loaded to print the help
+"tests/**" = ["S101", "S603"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+include = ["src", "tests", "scripts"]
+extraPaths = ["src", "scripts"] # the import hook of an editable install is invisible to a type checker
+venvPath = "."
+venv = ".venv"
+reportMissingTypeStubs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "scripts"]
+addopts = "--import-mode=importlib --strict-markers --strict-config -m 'not network and not gpu'"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+markers = [
+  "network: downloads small pretrained weights; the integration workflow runs it",
+  "gpu: needs CUDA; nobody runs it in the continuous integration",
+]

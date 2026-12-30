@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Quién llama a quién en QuantLab", "quality_profile": "showcase", "viewBox": [1230, 850], "legend": {"mode": "hidden"}},
+  "components": [
+    {"id": "commands", "type": "frontend", "label": "commands", "sublabel": "demo, run, search", "pos": [347, 40], "size": [190, 64]},
+    {"id": "experiments", "type": "backend", "label": "experiments", "sublabel": "ejecuta, reanuda y busca", "pos": [175, 180], "size": [190, 64]},
+    {"id": "workspace", "type": "backend", "label": "workspace", "sublabel": "ajustes y protocolo", "pos": [520, 180], "size": [190, 64]},
+    {"id": "walkforward", "type": "backend", "label": "walkforward", "sublabel": "avanza por bloques", "pos": [60, 350], "size": [190, 64]},
+    {"id": "runs", "type": "database", "label": "runs", "sublabel": "guarda y lee ejecuciones", "pos": [290, 350], "size": [190, 64]},
+    {"id": "methods", "type": "backend", "label": "methods", "sublabel": "promedia y corrige", "pos": [520, 350], "size": [190, 64]},
+    {"id": "assemble", "type": "backend", "label": "assemble", "sublabel": "convierte tablas en panel", "pos": [750, 350], "size": [190, 64]},
+    {"id": "models", "type": "cloud", "label": "models", "sublabel": "ajustan y predicen", "pos": [60, 530], "size": [190, 64]},
+    {"id": "postprocess", "type": "cloud", "label": "postprocess", "sublabel": "correcciones de un método", "pos": [520, 530], "size": [190, 64]},
+    {"id": "features", "type": "cloud", "label": "features", "sublabel": "variables", "pos": [750, 530], "size": [190, 64]},
+    {"id": "readers", "type": "cloud", "label": "readers", "sublabel": "de dónde salen las tablas", "pos": [980, 530], "size": [190, 64]},
+    {"id": "forecaster", "type": "security", "label": "Forecaster", "sublabel": "fit, predict, save", "pos": [60, 730], "size": [190, 64]},
+    {"id": "step", "type": "security", "label": "Step", "sublabel": "pronóstico corregido", "pos": [520, 730], "size": [190, 64]},
+    {"id": "feature", "type": "security", "label": "FeatureSpec", "sublabel": "matrices de sesión y activo", "pos": [750, 730], "size": [190, 64]},
+    {"id": "tables", "type": "security", "label": "TableReader", "sublabel": "lo que se sabía ese día", "pos": [980, 730], "size": [190, 64]}
+  ],
+  "boundaries": [
+    {"kind": "region", "label": "Componentes", "pad": 36, "wraps": ["models", "postprocess", "features", "readers"]},
+    {"kind": "region", "label": "contracts", "pad": 36, "wraps": ["forecaster", "step", "feature", "tables"]}
+  ],
+  "connections": [
+    {"id": "run", "from": "commands", "to": "experiments", "label": "ejecuta", "fromSide": "left", "toSide": "top"},
+    {"id": "open", "from": "commands", "to": "workspace", "label": "abre", "fromSide": "right", "toSide": "top"},
+    {"id": "ask", "from": "experiments", "to": "workspace", "label": "pide el panel", "fromSide": "right", "toSide": "left"},
+    {"id": "walk", "from": "experiments", "to": "walkforward", "label": "recorre", "fromSide": "bottom", "toSide": "top"},
+    {"id": "keep", "from": "experiments", "to": "runs", "label": "guarda", "fromSide": "bottom", "toSide": "top"},
+    {"id": "read", "from": "workspace", "to": "runs", "label": "lee", "fromSide": "bottom", "toSide": "top"},
+    {"id": "combine", "from": "workspace", "to": "methods", "label": "combina", "fromSide": "bottom", "toSide": "top", "labelAt": [615, 326]},
+    {"id": "build", "from": "workspace", "to": "assemble", "label": "arma", "fromSide": "bottom", "toSide": "top"},
+    {"id": "open-tables", "from": "workspace", "to": "readers", "label": "abre las tablas", "fromSide": "right", "toSide": "top"},
+    {"id": "fit", "from": "walkforward", "to": "models", "label": "ajusta y predice", "fromSide": "bottom", "toSide": "top", "labelAt": [155, 455]},
+    {"id": "correct", "from": "methods", "to": "postprocess", "label": "aplica", "fromSide": "bottom", "toSide": "top", "labelAt": [615, 455]},
+    {"id": "compute", "from": "assemble", "to": "features", "label": "calcula", "fromSide": "bottom", "toSide": "top", "labelAt": [845, 455]},
+    {"id": "keeps-forecaster", "from": "models", "to": "forecaster", "fromSide": "bottom", "toSide": "top"},
+    {"id": "keeps-step", "from": "postprocess", "to": "step", "fromSide": "bottom", "toSide": "top"},
+    {"id": "keeps-feature", "from": "features", "to": "feature", "fromSide": "bottom", "toSide": "top"},
+    {"id": "keeps-tables", "from": "readers", "to": "tables", "fromSide": "bottom", "toSide": "top"}
+  ]
+}

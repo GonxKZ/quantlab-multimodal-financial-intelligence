@@ -1,0 +1,57 @@
+# Licences that may travel with this project, as Trivy names them. An expression passes when its terms can be met with
+# these: every one of an AND, any one of an OR. Whoever adds a name has read the licence.
+
+python = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CNRI-Python",
+  "ISC",
+  "MIT",
+  "MIT-CMU",
+  "MPL-2.0", # asks for the source of its own files, which we do not change
+  "NCSA",
+  "PSF-2.0",
+  "Zlib",
+]
+
+# Programs and libraries of Debian, with the names that its maintainers give in /usr/share/doc/*/copyright. They come in
+# their own files, apart from this code.
+system = [
+  # with their source on offer, which Debian publishes
+  "Artistic-2", "Artistic-2.0", "Artistic-dist", "GPL with automake exception", "GPL-1.0-only", "GPL-1.0-or-later",
+  "GPL-2 with Linux-syscall-note exception", "GPL-2+ with Autoconf-data exception", "GPL-2+-with-link-exception",
+  "GPL-2.0-only", "GPL-2.0-or-later", "GPL-2.0-with-bison-exception+", "GPL-3+ with Autoconf-data exception",
+  "GPL-3+ with Bison exception", "GPL-3+ with Bison-2.2 exception", "GPL-3+ with texinfo exception", "GPL-3.0-only",
+  "GPL-3.0-or-later", "GPL-3.0-or-later-WITH-Autoconf-exception-macro", "GPL-3.0-with-autoconf-exception+",
+  "LGPL-2.0-only", "LGPL-2.0-or-later", "LGPL-2.1+-with-link-exception", "LGPL-2.1-only", "LGPL-2.1-or-later",
+  "LGPL-3.0-only", "LGPL-3.0-or-later", "MPL-1.1", "MPL-2.0", "MS-PL", "Sleepycat", "SMAIL-GPL",
+  # manuals, and the texts of the licences themselves, which nobody may change
+  "CC-BY-3.0", "DONT-CHANGE-THE-GPL", "FSF-manpages", "GFDL-1.2-only", "GFDL-1.3+-no-invariant",
+  "GFDL-1.3-no-invariants-only", "GFDL-1.3-no-invariants-or-later", "GFDL-1.3-only", "GFDL-1.3-or-later", "GFDL-3",
+  "Latex2e", "noderivs", "verbatim",
+  # they ask for a notice, or for a mention, at most
+  "0BSD", "Apache-2.0", "Beerware", "BSD-2-Clause", "BSD-2-clause-author", "BSD-2-Clause-NetBSD",
+  "BSD-2-clause-verbatim", "BSD-3-Clause", "BSD-3-clause-Aaron-D-Gifford", "BSD-3-clause-author",
+  "BSD-3-clause-Berkeley", "BSD-3-clause-Cambridge with BINARY LIBRARY-LIKE PACKAGES exception",
+  "BSD-3-clause-Carnegie", "BSD-3-clause-fjord", "BSD-3-clause-GENERIC", "BSD-3-clause-John-Birrell",
+  "BSD-3-clause-Oracle", "BSD-3-clause-Regents", "BSD-3-clause-WIDE", "BSD-3-clause-with-weird-numbering",
+  "BSD-4-Clause", "BSD-4-clause-POWERDOG", "BSD-4-Clause-UC", "BSD-5-clause-Peter-Wemm", "BSD-like-Spencer",
+  "BSD-tcp_wrappers", "BSL-1", "BSL-1.0", "BSLA", "BZIP", "Carnegie", "CC0-1.0", "CORE-MATH", "curl", "DEC", "FSFAP",
+  "FSFUL", "FSFULLR", "GAP", "IBM", "Inner-Net", "ISC", "ISC-no-attribution", "ISC-Original", "MIT", "MIT-like-Lord",
+  "MIT-old", "MIT/X11", "none", "pcre", "PCRE", "PD", "PD-debian", "permissive", "permissive-nowarranty",
+  "public-domain", "public-domain-md4", "public-domain-md5", "public-domain-s-s-d", "public-domain-sha1", "REGCOMP",
+  "SDBM-PUBLIC-DOMAIN", "SunPro", "TCL-like", "TEXT-TABS", "Unicode", "Unicode-DFS-2016", "Univ-Coimbra", "X11",
+  "Zlib",
+]
+
+# Packages whose metadata does not give the name of a licence, or gives one that is accepted only here.
+[packages]
+autocommand = "LGPL-3.0-only" # setuptools carries it inside, as a library of its own that anyone can replace
+defusedxml = "Python Software Foundation License"
+matplotlib = "Python Software Foundation License"
+uni2ts = "CUSTOM License: Apache License Version..." # Apache-2.0, written in its own words
