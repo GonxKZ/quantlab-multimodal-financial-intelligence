@@ -124,15 +124,24 @@ def test_another_digest_is_refused_and_nothing_stays(server: Server, tmp_path: P
     assert kept(tmp_path) == []
 
 
-@pytest.mark.parametrize(
-    "name", ["../x", "a/../../x", "/etc/passwd", "..", ".", "", "a/..", "a\0b", "a\\..\\b", "manifest.json"]
-)
-def test_a_name_that_leaves_its_folder_is_refused(server: Server, tmp_path: Path, name: str) -> None:
+LEAVES = ("../x", "a/../../x", "/etc/passwd", "..", ".", "", "a/..", "a\0b", "a\\..\\b")
+OURS = ("manifest.json", "./manifest.json", "manifest.json/", "manifest.json/x", "manifest.json.new")
+
+
+@pytest.mark.parametrize("name", [*LEAVES, *OURS])
+def test_a_name_that_leaves_its_folder_or_is_ours_is_refused(server: Server, tmp_path: Path, name: str) -> None:
     file = server.publish("x", BODY).model_copy(update={"name": name})
     with pytest.raises(DownloadError, match="is not the name of a file inside a folder"):
         fetch(file, tmp_path / "raw")
+    with pytest.raises(DownloadError, match="is not the name of a file inside a folder"):
+        fetch_source("invented", source(server.publish("a.zip", BODY), file), tmp_path)
     assert server.asked == []
     assert list(tmp_path.iterdir()) == []
+
+
+def test_only_the_top_folder_is_ours(server: Server, tmp_path: Path) -> None:
+    folder = fetch_source("invented", source(server.publish("2013/manifest.json", b"theirs")), tmp_path)
+    assert (folder / "2013/manifest.json").read_bytes() == b"theirs"
 
 
 @pytest.mark.parametrize("url", ["http://data.example/x", "file:///etc/passwd", "ftp://data.example/x", "x"])
@@ -386,10 +395,25 @@ def test_files_reduced_with_other_code_bring_a_warning(
     assert "other code" not in caplog.text
 
 
-def test_a_card_cannot_give_two_files_the_same_name(server: Server, tmp_path: Path) -> None:
-    file = server.publish("a.zip", b"a")
-    with pytest.raises(UserError, match="twice"):
-        fetch_source("invented", source(file, file), tmp_path)
+@pytest.mark.parametrize(
+    ("one", "two", "repeated"), [("a", "a", "a"), ("a/b", "a//b", "a/b"), ("a/b", "./a/b/", "a/b"), ("a", "a/b", "a")]
+)
+def test_a_card_cannot_give_two_files_the_same_place(
+    server: Server, tmp_path: Path, one: str, two: str, repeated: str
+) -> None:
+    file = server.publish("x", b"a")
+    card = source(*(file.model_copy(update={"name": name}) for name in (one, two)))
+    with pytest.raises(UserError, match=f"uses a name twice: {repeated}$"):
+        fetch_source("invented", card, tmp_path)
+    assert (server.asked, list(tmp_path.iterdir())) == ([], [])
+
+
+def test_the_same_bytes_from_two_addresses_are_kept_once(server: Server, tmp_path: Path) -> None:
+    one, two = server.publish("a.zip", BODY), server.publish("b.zip", BODY)
+    assert fetch(one, tmp_path) == fetch(two, tmp_path)
+    folder = fetch_source("invented", source(one, two), tmp_path)
+    assert (folder / "a.zip").resolve() == (folder / "b.zip").resolve()
+    assert len(kept(tmp_path / "raw/objects")) == 1
 
 
 def test_files_may_wait_in_a_folder_for_each_source(server: Server, tmp_path: Path) -> None:

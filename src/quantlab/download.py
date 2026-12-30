@@ -11,6 +11,8 @@ import logging
 import os
 import re
 import shutil
+from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from hashlib import file_digest, sha1
 from http import HTTPStatus
@@ -34,6 +36,7 @@ BUSY = {408, 425, 429, 500, 502, 503, 504}  # answers that may be another one in
 CHUNK = 2**20
 SPARE = 2**30  # bytes of the disk that a download leaves free
 MANIFEST = "manifest.json"
+OURS = {MANIFEST, f"{MANIFEST}.new"}  # names that no file of a source may take
 
 
 class DownloadError(UserError):
@@ -84,9 +87,11 @@ def fetch_source(name: str, spec: SourceSpec, data: Path, local: Path | None = N
     What is there is not asked for again. `again` brings the present state of the revised files, and reduces once more
     the ones that another version of the source reduced. `local` may have a folder for each source.
     """
+    for file in spec.card.files:
+        _refuse_what_leaves(file)
+    if repeated := _repeated(file.name for file in spec.card.files):
+        raise DownloadError(f"the card of {name} uses a name twice: {', '.join(repeated)}")
     wanted, store, code = {file.name: file for file in spec.card.files}, data / "raw", _code(spec)
-    if len(wanted) != len(spec.card.files):
-        raise DownloadError(f"the card of {name} names a file twice")
     folder, pending = store / name, store / ".partial" / name
     with files.alone(pending.with_name(f"{name}.lock")):
         done = _known(folder / "current") | _known(pending)
@@ -179,8 +184,8 @@ def _refuse_what_leaves(file: RawFile) -> None:
     path = PurePosixPath(file.name)
     if path.is_absolute() or not path.parts or ".." in path.parts or re.search(r"[\0\\]", file.name):
         raise DownloadError(f"{file.name!r} is not the name of a file inside a folder")
-    if file.name == MANIFEST:
-        raise DownloadError(f"{file.name!r} is not the name of a file inside a folder of ours: we write one")
+    if path.parts[0] in OURS:
+        raise DownloadError(f"{file.name!r} is not the name of a file inside a folder of ours: we write one there")
     _only_https(httpx.Request("GET", file.url))
     given = [(value, size) for value, size in ((file.sha256, 64), (file.sha1, 40)) if value is not None]
     if not given and not file.revised:
@@ -188,6 +193,13 @@ def _refuse_what_leaves(file: RawFile) -> None:
     for value, size in given:
         if not re.fullmatch(rf"[0-9a-f]{{{size}}}", value):
             raise DownloadError(f"{file.name}: {value!r} is not a digest")
+
+
+def _repeated(names: Iterable[str]) -> list[str]:
+    """Places that two files would share, however they are written, and the ones that are a file and a folder."""
+    places = [PurePosixPath(name) for name in names]
+    folders = {folder for place in places for folder in place.parents}
+    return sorted(str(place) for place, times in Counter([*places, *folders]).items() if times > 1)
 
 
 def _only_https(request: httpx.Request) -> None:
@@ -209,10 +221,10 @@ def _digest(file: RawFile, place: Path) -> str:
 
 
 def _keep(received: Path, place: Path) -> Path:
-    if place.is_file():
-        received.unlink()
-    else:
+    try:
         files.appear(received, place)
+    except FileExistsError:  # the same bytes came before, perhaps from another address and at this very moment
+        received.unlink()
     return place
 
 

@@ -12,7 +12,7 @@ Se corrige la última versión publicada y la rama `main`.
 |---|---|---|---|
 | Archivos descargados | Cambiar el archivo en el servidor o por el camino | Se compara su huella SHA-256 con la de la ficha y, si no coincide, no queda nada en el disco | `test_another_digest_is_refused_and_nothing_stays` |
 | Direcciones de una ficha | Llevar la descarga a una página sin cifrar, también con una redirección | Solo se acepta `https`, en cada salto | `test_an_address_without_https_is_refused`, `test_a_redirection_cannot_leave_https` |
-| Nombres de archivo de una ficha | Escribir fuera de su carpeta con `../` | Se rechaza el nombre | `test_a_name_that_leaves_its_folder_is_refused` |
+| Nombres de archivo de una ficha | Escribir fuera de su carpeta con `../`, o tomar el nombre del manifiesto para cambiar lo guardado | Se rechaza el nombre, también si da un rodeo como `./manifest.json` | `test_a_name_that_leaves_its_folder_or_is_ours_is_refused` |
 | Archivos descargados | Llenar el disco | La descarga se detiene si va a quedar menos de 1 GiB libre | `test_a_disk_that_fills_up_stops_the_download` |
 | Una fuente que corrige sus archivos | Devolver una página de error en lugar del archivo | Se rechaza una página web donde se esperaba un archivo | `test_a_page_that_says_sorry_is_not_a_correction` |
 | Nombres escritos en una orden | Leer un archivo de fuera de `configs/` con `../x` | Un nombre solo lleva letras pequeñas, números, guiones y puntos | `test_a_name_never_leaves_its_folder` |
