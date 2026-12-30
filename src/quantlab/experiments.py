@@ -102,15 +102,16 @@ def _permit(space: Workspace, job: Job) -> Permit | None:
     permit, name = space.permit(), job.experiment.id
     if permit is None:
         raise SealedPeriodError(f"origins from {space.protocol.sealed_from} on wait for a plan that nobody has opened")
-    if name not in permit.experiments:
-        raise SealedPeriodError(f"'{name}' is not in the plan that was opened")
     plan = space.plan()
+    if name not in plan.experiments:
+        raise SealedPeriodError(f"'{name}' is not in the plan")
     same = {
         "the plan": digest(plan) == permit.plan_sha256,
+        "the list of experiments": plan.experiments == permit.experiments,  # the permit only has a copy
         "the protocol": plan.protocol_sha256 == digest(space.protocol),
         "the data": plan.data_version == space.tables.version,
         "the dates": permit.first <= job.schedule.first and job.schedule.last <= permit.last,
-        f"the settings of '{name}'": permit.experiments[name] == settings_digest(job.experiment),
+        f"the settings of '{name}'": plan.experiments[name] == settings_digest(job.experiment),
     }
     if changed := [what for what, equal in same.items() if not equal]:
         raise SealedPeriodError(f"{' and '.join(changed)} changed after the plan was opened")

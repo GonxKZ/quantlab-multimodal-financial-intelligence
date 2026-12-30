@@ -364,8 +364,10 @@ def test_the_digest_of_a_plan_is_of_the_settings_and_not_of_the_words(space: Wor
     assert len({base, *map(settings_digest, others)}) == 6
 
 
-def publish(space: Workspace, experiments: Mapping[str, str], **changes: Any) -> None:
-    """A plan and its opening, as `quantlab plan` will write them."""
+def publish(
+    space: Workspace, experiments: Mapping[str, str], allowed: Mapping[str, str] | None = None, **changes: Any
+) -> None:
+    """A plan and its opening, as `quantlab plan` will write them, unless the opening has a list of its own."""
     plan = Plan(
         protocol_sha256=digest(space.protocol),
         data_version=space.tables.version,
@@ -379,7 +381,7 @@ def publish(space: Workspace, experiments: Mapping[str, str], **changes: Any) ->
     permit = Permit(
         plan_sha256=digest(plan),
         commit="0" * 40,
-        experiments=plan.experiments,
+        experiments=plan.experiments if allowed is None else dict(allowed),
         first=span.first,
         last=span.last,
         opened_at=datetime.now(UTC),
@@ -411,6 +413,26 @@ def test_the_permit_is_only_for_what_was_planned(
 ) -> None:
     experiment = space.experiment("reference.ewma")
     publish(space, {experiment.id: settings_digest(experiment)} if planned is None else planned, **after)
+    with pytest.raises(SealedPeriodError, match=message):
+        run(space, experiment, "test", 0)
+    assert everything(space) == set()
+
+
+@pytest.mark.parametrize(
+    ("planned", "message"),
+    [
+        ({}, r"'reference\.ewma' is not in the plan"),
+        ({"reference.ewma": "0" * 64}, r"the list of experiments and the settings of 'reference\.ewma' changed after"),
+        ({"reference.ewma": None, "another": "0" * 64}, "the list of experiments changed after"),
+    ],
+)
+def test_a_permit_allows_nothing_that_its_plan_does_not_say(
+    space: Workspace, planned: dict[str, str | None], message: str
+) -> None:
+    """The permit has the settings of today, and the plan that it names has none, or others, or one more."""
+    experiment = space.experiment("reference.ewma")
+    today = settings_digest(experiment)
+    publish(space, {name: said or today for name, said in planned.items()}, allowed={experiment.id: today})
     with pytest.raises(SealedPeriodError, match=message):
         run(space, experiment, "test", 0)
     assert everything(space) == set()
