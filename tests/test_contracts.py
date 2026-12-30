@@ -19,7 +19,7 @@ from quantlab.contracts.components import Command, PlaceboSpec, SourceSpec
 from quantlab.contracts.forecasts import FIELDS, Cleanliness, Forecast
 from quantlab.contracts.models import FitReport, FitWindow, Forecaster, ModelSpec, Runtime
 from quantlab.contracts.panel import HORIZONS, Documents, Panel, Rows, future_variance
-from quantlab.contracts.tables import MemoryTables, Table, TableError, check
+from quantlab.contracts.tables import MemoryTables, Quality, Table, TableError, check
 from quantlab.models.reference import ewma
 from quantlab.sessions import instant
 from quantlab.synthetic import ENCODERS, World, invent
@@ -345,6 +345,18 @@ def test_a_price_of_a_day_without_a_session_is_refused(world: World) -> None:
         built(edited(world.tables, Table.DAILY_BAR, lambda bars: bars.with_columns(sunday)), LAST, ())
 
 
+def test_a_bar_with_an_invalid_range_keeps_its_return_and_has_no_variance(world: World, panel: Panel) -> None:
+    row, column = 300, panel.assets.index("S001")
+    marked = (pl.col("asset_id") == "S001") & (pl.col("session") == panel.sessions[row].item())
+    quality = pl.when(marked).then(Quality.RANGE_INVALID.value).otherwise(pl.col("quality")).cast(pl.UInt16)
+    bars = edited(world.tables, Table.DAILY_BAR, lambda rows: rows.with_columns(quality.alias("quality")))
+    other, variance = built(bars, LAST, ()), panel.variance.copy()
+    variance[row, column] = np.nan
+    np.testing.assert_array_equal(other.variance, variance)
+    np.testing.assert_array_equal(other.returns, panel.returns)
+    assert np.argwhere(other.quality).tolist() == [[row, column]]
+
+
 @pytest.mark.parametrize("ahead", [0, 30])
 def test_a_panel_built_later_says_the_same_about_an_earlier_day(world: World, ahead: int) -> None:
     """Also when the universe of a quarter is decided `ahead` days before it starts to count."""
@@ -375,15 +387,15 @@ def test_a_row_used_before_it_exists_is_rejected(world: World) -> None:
         check(Table.DAILY_BAR, rows.with_columns(pl.col("event_at") + timedelta(hours=1)))
 
 
-def test_a_price_that_arrived_late_does_not_enter_its_own_session(world: World) -> None:
-    frames = {
-        table: world.tables.scan(table, instant(np.datetime64("2030-01-01"))).collect()
-        for table in world.tables.versions
-    }
-    late = pl.when(pl.col("session") == date(2015, 3, 4)).then(pl.col("available_at") + timedelta(days=2))
-    frames[Table.DAILY_BAR] = frames[Table.DAILY_BAR].with_columns(late.otherwise(pl.col("available_at")))
-    with pytest.raises(TableError, match="not known at the close"):
-        built(MemoryTables(frames, "late"), LAST, ())
+@pytest.mark.parametrize(
+    ("table", "column", "day"),
+    [(Table.DAILY_BAR, "session", date(2015, 3, 4)), (Table.CORPORATE_ACTION, "ex_date", date(2015, 7, 6))],
+)
+def test_what_arrived_late_does_not_enter_its_own_session(world: World, table: Table, column: str, day: date) -> None:
+    moment = pl.col("available_at")
+    late = pl.when(pl.col(column) == day).then(moment + timedelta(days=5)).otherwise(moment)
+    with pytest.raises(TableError, match=rf"{table}: \d+ rows were not known at the close"):
+        built(edited(world.tables, table, lambda rows: rows.with_columns(late)), LAST, ())
 
 
 def test_a_text_that_gives_a_number_and_a_symbol_enters_once(world: World, panel: Panel) -> None:
