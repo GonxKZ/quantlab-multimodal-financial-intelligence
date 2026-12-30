@@ -1,3 +1,7 @@
 uv sync --frozen --extra cpu --extra serve --quiet
-nproc; free -g | head -2
-uv run --no-sync python .try/explore1.py
+r=0
+uv run --no-sync ruff format --check src/quantlab/registry tests/registry || r=1
+uv run --no-sync ruff check src/quantlab/registry tests/registry || r=1
+uv run --no-sync pyright src/quantlab/registry tests/registry || r=1
+uv run --no-sync pytest -q -x --maxfail=20 tests/registry -n 4 --durations=8 || r=1
+exit $r
