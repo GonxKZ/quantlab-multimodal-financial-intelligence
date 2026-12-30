@@ -48,6 +48,25 @@ def test_the_digest_covers_what_the_code_imports_and_nothing_else(package: Path)
     assert digest(package) != before
 
 
+@pytest.mark.parametrize(
+    ("file", "line"),
+    [
+        ("parts/one.py", "from ._helper import LEVEL"),
+        ("parts/one.py", "from . import _helper"),
+        ("parts/one.py", "def late():\n    from ..parts._helper import LEVEL"),
+        ("parts/__init__.py", "from ._helper import LEVEL"),
+        ("__init__.py", "from .parts import _helper"),
+    ],
+)
+def test_a_relative_import_is_followed_like_any_other(
+    package: Path, monkeypatch: pytest.MonkeyPatch, file: str, line: str
+) -> None:
+    (package / "parts/_helper.py").write_text("LEVEL = 1\n")
+    (package / file).write_text(f"{line}\n")
+    monkeypatch.setattr(sys, "path", [str(package.parent), *sys.path])
+    assert "invented.parts._helper" in provenance.modules("invented.parts.one")
+
+
 def test_an_edit_during_a_long_search_does_not_reach_the_code_in_memory(package: Path) -> None:
     before = digest(package)
     assert digest(package, "Path('invented/two.py').write_text('LEVEL = 2')") == before

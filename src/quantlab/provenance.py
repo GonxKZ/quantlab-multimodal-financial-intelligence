@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
 from importlib.metadata import PackageNotFoundError, requires, version
-from importlib.util import find_spec
+from importlib.util import find_spec, resolve_name
 from pathlib import Path
 
 from quantlab import files
@@ -36,9 +36,11 @@ def modules(*roots: str) -> dict[str, Path]:
         if file is None:
             continue
         found[name] = file
-        pending.append(name.rpartition(".")[0] or name)
+        folder = name.rpartition(".")[0]
+        pending.append(folder or name)
         if file.suffix == ".py":
-            pending += [other for other in _imports(file) if other.partition(".")[0] == name.partition(".")[0]]
+            near = name if file.name == "__init__.py" else folder
+            pending += [other for other in _imports(file, near) if other.partition(".")[0] == name.partition(".")[0]]
     return found
 
 
@@ -63,13 +65,15 @@ def _content(file: Path) -> bytes:
     return file.read_bytes()
 
 
-def _imports(file: Path) -> Iterator[str]:
+def _imports(file: Path, package: str) -> Iterator[str]:
+    """Whole names of what it imports: `package` is where a relative one starts."""
     for node in ast.walk(ast.parse(_content(file))):
         if isinstance(node, ast.Import):
             yield from (alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            yield node.module
-            yield from (f"{node.module}.{alias.name}" for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            origin = resolve_name("." * node.level + (node.module or ""), package)
+            yield origin
+            yield from (f"{origin}.{alias.name}" for alias in node.names)
 
 
 @dataclass(frozen=True, slots=True)
