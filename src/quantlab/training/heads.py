@@ -33,7 +33,7 @@ type Fields = dict[str, NDArray[np.float64]]
 
 
 class Head(nn.Module):
-    """Only the variance. Who learns logarithms predicts their mean, and still owes `half` the variance of its errors."""
+    """Only the variance. Who learns logarithms predicts their mean, and still owes `half` of their variance."""
 
     shapes: ClassVar[Mapping[str, tuple[int, ...]]] = {"variance": ()}
     half: Tensor

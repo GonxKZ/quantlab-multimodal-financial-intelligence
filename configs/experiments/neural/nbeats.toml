@@ -1,0 +1,10 @@
+id = "neural.nbeats"
+hypothesis = "H9: the past variance alone, explained in steps, says more than a linear layer"
+seeds = { B = 3 }
+
+[model]
+name = "neural.nbeats"
+
+[refit]
+window = "expanding"
+every = 504

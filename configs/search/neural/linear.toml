@@ -1,0 +1,17 @@
+trials = 6
+
+[space]
+"training.learning_rate" = [0.002, 0.004, 0.008, 0.015, 0.03]
+"training.weight_decay" = [0.0, 0.01, 0.1, 1.0]
+
+[base]
+id = "neural.linear"
+hypothesis = "H9: most of what a network gains comes from its inputs, its loss and its pooled fit"
+seeds = { B = 3 }
+
+[base.model]
+name = "neural.linear"
+
+[base.refit]
+window = "expanding"
+every = 504

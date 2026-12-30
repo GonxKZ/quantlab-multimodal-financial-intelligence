@@ -1,0 +1,10 @@
+id = "neural.tcn"
+hypothesis = "H9: convolutions that skip sessions see what a linear layer does not"
+seeds = { B = 3 }
+
+[model]
+name = "neural.tcn"
+
+[refit]
+window = "expanding"
+every = 504

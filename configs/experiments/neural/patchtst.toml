@@ -1,0 +1,10 @@
+id = "neural.patchtst"
+hypothesis = "H9: weeks that ask each other see what a linear layer does not"
+seeds = { B = 3 }
+
+[model]
+name = "neural.patchtst"
+
+[refit]
+window = "expanding"
+every = 504

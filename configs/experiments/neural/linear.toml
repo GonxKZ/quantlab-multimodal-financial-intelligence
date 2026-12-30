@@ -1,0 +1,10 @@
+id = "neural.linear"
+hypothesis = "H9: most of what a network gains comes from its inputs, its loss and its pooled fit"
+seeds = { B = 3 }
+
+[model]
+name = "neural.linear"
+
+[refit]
+window = "expanding"
+every = 504

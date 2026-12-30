@@ -1,0 +1,10 @@
+id = "neural.itransformer"
+hypothesis = "H9: the other assets of the same day say something about this one"
+seeds = { B = 3 }
+
+[model]
+name = "neural.itransformer"
+
+[refit]
+window = "expanding"
+every = 504
