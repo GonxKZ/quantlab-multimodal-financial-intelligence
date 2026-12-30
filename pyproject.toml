@@ -8,7 +8,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "GONZALO GARCÍA LAMA" }]
 requires-python = "==3.12.*"
 dependencies = [
-  "numpy>=2.5.5", "scipy>=1.18.1", "pandas>=3.1.2", "polars>=2.2", "pyarrow>=26.0.1",
+  "numpy>=2.5.5", "scipy>=1.18.1", "pandas>=3.1.2", "polars>=2.2", "pyarrow>=27.0.0",
   "scikit-learn>=1.10", "quantile-forest>=1.5", "statsmodels>=0.15", "arch>=9", "ruptures>=1.1.10",
   "lightgbm>=4.7", "catboost>=1.2.10", "exchange-calendars>=4.13.4",
   "pydantic>=2.14", "pydantic-settings>=2.16", "safetensors>=0.8", "skops>=0.16",
