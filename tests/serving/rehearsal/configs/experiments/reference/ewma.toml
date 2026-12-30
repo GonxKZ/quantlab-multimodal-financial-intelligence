@@ -1,0 +1,9 @@
+id = "reference.ewma"
+hypothesis = "An average of past variances is hard to beat"
+
+[model]
+name = "reference.ewma"
+
+[refit] # it estimates nothing: the dates only cut the walk into blocks
+window = "rolling"
+every = 252

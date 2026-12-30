@@ -1,0 +1,4 @@
+# The same forecasts with its quantiles 30 % too close: a calibration spoilt on purpose.
+id = "narrow"
+parts = ["reference.log_har"]
+steps = [{ name = "spread", params = { width = 0.7 } }]

@@ -1,0 +1,9 @@
+id = "reference.log_har"
+hypothesis = "Three averages say more than one"
+
+[model]
+name = "reference.log_har"
+
+[refit]
+window = "rolling"
+every = 63
