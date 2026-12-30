@@ -39,10 +39,18 @@ def alone(lock: Path) -> Generator[None]:
     while True:
         with lock.open("w") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
-            if not lock.exists() or not os.path.samestat(os.fstat(handle.fileno()), lock.stat()):
+            if not _still_there(handle.fileno(), lock):
                 continue  # the one before deleted this file when it finished, and somebody may hold a newer one
             try:
                 yield
             finally:
                 lock.unlink()
             return
+
+
+def _still_there(handle: int, path: Path) -> bool:
+    """Whether `path` leads to the open file. One question, because the answer to a second could be another."""
+    try:
+        return os.path.samestat(os.fstat(handle), path.stat())
+    except FileNotFoundError:
+        return False

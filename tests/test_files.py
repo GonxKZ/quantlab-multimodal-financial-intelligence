@@ -66,3 +66,25 @@ def test_a_lock_leaves_nothing_behind(tmp_path: Path) -> None:
         with files.alone(lock):
             assert lock.exists()
         assert not lock.exists()
+
+
+TURNS = """
+import sys
+from pathlib import Path
+from quantlab import files
+lock, total = Path(sys.argv[1]), Path(sys.argv[2])
+for _ in range(1000):
+    with files.alone(lock):
+        total.write_text(str(int(total.read_text()) + 1))
+"""
+
+
+def test_nobody_falls_or_enters_at_once_in_a_thousand_turns_each(tmp_path: Path) -> None:
+    """Whoever ends deletes the lock, and somebody else is always looking at it."""
+    total = tmp_path / "total"
+    total.write_text("0")
+    command = [sys.executable, "-c", TURNS, str(tmp_path / "lock"), str(total)]
+    crowd = [subprocess.Popen(command) for _ in range(6)]
+    assert [process.wait() for process in crowd] == [0] * 6
+    assert total.read_text() == "6000"
+    assert list(tmp_path.iterdir()) == [total]
