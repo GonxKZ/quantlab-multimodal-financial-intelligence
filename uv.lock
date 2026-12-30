@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
@@ -31,7 +31,7 @@ dependencies = [
     { name = "psutil" },
     { name = "pyyaml" },
     { name = "safetensors" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "extra == 'extra-8-quantlab-cpu'" },
     { name = "torch", version = "2.16.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-8-quantlab-gpu'" },
 ]
@@ -202,7 +202,7 @@ dependencies = [
     { name = "numpy" },
     { name = "packaging" },
     { name = "pandas" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "extra == 'extra-8-quantlab-cpu'" },
     { name = "torch", version = "2.16.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-8-quantlab-gpu'" },
     { name = "transformers" },
@@ -248,7 +248,7 @@ name = "cuda-bindings"
 version = "13.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-pathfinder", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "cuda-pathfinder", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/84/66/e9c8ab43f7ebeeb0dadf575f76d3a277b7b52157c88c0e1e74a0d9a61611/cuda_bindings-13.5.1-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:fb2dc7ec757658eaa49cabb6cc940fef6c52e896dfd1c26e13f34f389240e31b", size = 8371525, upload-time = "2026-12-08T01:03:28.746Z" },
@@ -272,30 +272,30 @@ wheels = [
 
 [package.optional-dependencies]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cuda-runtime", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cufft", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cufile", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cuda-cupti", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cusparse", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cuda-nvrtc", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-nvtx", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 
 [[package]]
@@ -379,7 +379,7 @@ wheels = [
 
 [[package]]
 name = "fastapi"
-version = "0.168.3"
+version = "0.168.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -390,9 +390,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/10/90/26e35edac22d795c259f9c54dc97c28a08b53ec03c35225bfc5426974341/fastapi-0.168.3.tar.gz", hash = "sha256:cf94ae7ed632d1aefcd67c57367eef87550e553be913298775648f731fcc6c02", size = 569014, upload-time = "2026-12-17T21:44:07.009Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/22/6c/d99381b3fdd5762e1bde4242d4a1e104be4c5914f0f1d2acd841febc50ab/fastapi-0.168.4.tar.gz", hash = "sha256:20f79c987662b83fffef28c71b4893335f5019638e05ab99d9da7c836bed107a", size = 569264, upload-time = "2026-12-21T14:34:56.817Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5e/96/f77bb3a0a3fdaa6877bbe4cebf2b9792e495a267c3ded1483fe73f296b58/fastapi-0.168.3-py3-none-any.whl", hash = "sha256:8e53f25ff06f116f30b2478938bce798b8456b2c0ae0d3ef91939ae423226fcb", size = 165471, upload-time = "2026-12-17T21:44:05.508Z" },
+    { url = "https://files.pythonhosted.org/packages/39/36/29dcafbb49f78f9aa9b421c2f3594de4490cff8e69edeb464cdf4ce4b2ae/fastapi-0.168.4-py3-none-any.whl", hash = "sha256:93a769d406576581ac037d6f4b6a16f065b6a010f4749175a11a20506cafaf66", size = 165487, upload-time = "2026-12-21T14:34:55.367Z" },
 ]
 
 [[package]]
@@ -567,20 +567,20 @@ wheels = [
 
 [[package]]
 name = "hypothesis"
-version = "6.177.1"
+version = "6.177.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "sortedcontainers" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5d/5b/57425c671965a1f4e599be2d2df4dde47fcfb0b7cc957acb0ea42d49f69a/hypothesis-6.177.1.tar.gz", hash = "sha256:5f77c923efcdcf832dfd61a952261052a248fa82b7c32cf39b975841c3f8881b", size = 845667, upload-time = "2026-12-17T05:08:38.04Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/05/523bafc5ecd2fc3d1b0380978a636f57e71249c624b457ba68aa498c5f30/hypothesis-6.177.3.tar.gz", hash = "sha256:f425191b819c5d2c7b60fc3fa570adb3910fcabafd04b063b3067525ac2a5d96", size = 845488, upload-time = "2026-12-22T09:56:35.218Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/9c/e0b3acc71eba228c19b10811714e5a676c45116d54bfa51143169827593d/hypothesis-6.177.1-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:6f956e31440e4ceb64298a66c4a2a63b1b9d49928791fe564fdc9eac834d0db3", size = 1512292, upload-time = "2026-12-17T05:07:05.586Z" },
-    { url = "https://files.pythonhosted.org/packages/91/14/acfa8348414fb053dc7358982bf2cfaab5e60284db9484e17df65bf8018e/hypothesis-6.177.1-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:98abf3b99d466e88986d4fada67b1b7b81cef1bdffb818c66067f1478d1ffb5c", size = 1678691, upload-time = "2026-12-17T05:08:00.472Z" },
-    { url = "https://files.pythonhosted.org/packages/b5/d5/597471594a4993802152f5bb309d4b0d15b4d35acd5987482eb933d42632/hypothesis-6.177.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:d25b7b5b76616e412fa0b42c969baae84689893f16b1960c198b91c1a90150eb", size = 1511934, upload-time = "2026-12-17T05:08:25.054Z" },
-    { url = "https://files.pythonhosted.org/packages/9b/99/4b6603e91fd373da3adc4eb2ffa04a0d03ed0987e65512812d559775e778/hypothesis-6.177.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:aa621ccbbd8fe9c6318078df0939fdaa4625db1ae8f7766f796384242b0cc6cc", size = 1678254, upload-time = "2026-12-17T05:08:01.486Z" },
-    { url = "https://files.pythonhosted.org/packages/21/f2/a298bbe823a047f0520188c92bdc8813745a5ba3d28a4f7143ef8483fcfc/hypothesis-6.177.1-cp315-abi3.abi3t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:f15a9f8971980b35fe785e64349e030315a2cb9709d7ac76a2d75be85a10dd90", size = 1510785, upload-time = "2026-12-17T05:08:35.658Z" },
-    { url = "https://files.pythonhosted.org/packages/8a/33/57b83fe8599af58062cbf71fa1837ee572b54d47a4c4d7508f2244b0a0cc/hypothesis-6.177.1-cp315-abi3.abi3t-musllinux_1_2_x86_64.whl", hash = "sha256:1926a2780c6f225cd1101eb2cd734a28809d02ca5a8a5dcf345d49a9d8f0fe5e", size = 1676117, upload-time = "2026-12-17T05:08:05.172Z" },
-    { url = "https://files.pythonhosted.org/packages/1d/94/e17e53efbf9bf53a00880be45084bf6ac7f6295f2df4854fa613792b2382/hypothesis-6.177.1-pp312-pypy312_pp80-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ee53ac7b1e1243efaa1ccfcd9a64402e24179686055aa9a2e039889cdc6c5f1c", size = 1511840, upload-time = "2026-12-17T05:08:27.571Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/61/c9efa2043f633139636587612370c5a2fa8fee31b12b15bb9c356699b344/hypothesis-6.177.3-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:f4a2e1fa60d294074c116491521493140393dff8224c43abc9d09c896fe87f49", size = 1512355, upload-time = "2026-12-22T09:55:24.038Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/2e/914382c36425842c27094132c54139518e7d0662579ecdbff97be3302010/hypothesis-6.177.3-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:1bcb6e5966adf08a4f8c58985e77404e344b1a77cb9f1d5c8239f248be7ae50f", size = 1678776, upload-time = "2026-12-22T09:55:47.585Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/08/c39c716549fce66c7ad7d53af7a775d2a6113bb5aebd4f1e19b750019e96/hypothesis-6.177.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:babe030658475069aedea12a01902130fb8c831850bd939c3798b08ee2ce41a4", size = 1511995, upload-time = "2026-12-22T09:56:12.201Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/a8/c902978647dfee848778187fdcff50b51853fc5c86bb65f6a59166024005/hypothesis-6.177.3-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:8630c5b7affbbdaacd24611012a310e5d44a7b4bc1bd852e2bb8711c7bbfbbb6", size = 1678323, upload-time = "2026-12-22T09:56:02.221Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/3b/dea17cedded091c7f2e05c2dcc3965de9d97a1880a682f5249028f01344d/hypothesis-6.177.3-cp315-abi3.abi3t-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3d0f343983542eb2b6acef47d493e7e7a68735e20bd84d02c2a7fff35af469c0", size = 1510861, upload-time = "2026-12-22T09:56:06.667Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/3a/9f2601472ced6ee21f7163464433aa1f9821c0c9ff18bdc573af7b6d3fc7/hypothesis-6.177.3-cp315-abi3.abi3t-musllinux_1_2_x86_64.whl", hash = "sha256:242813fc31f8b3dc11cc6bbb5b35a580623fa6274d4cbce4583694912cdeef05", size = 1676203, upload-time = "2026-12-22T09:56:04.612Z" },
+    { url = "https://files.pythonhosted.org/packages/b2/56/769c39e69832cf476dbed8ab46c5e260f3e69ef9687f2dec329d3a271ea1/hypothesis-6.177.3-pp312-pypy312_pp80-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:38f85661418ef32968139fb407fee1891e1ea20ca68f7e76366c353e924a24c1", size = 1511909, upload-time = "2026-12-22T09:56:28.846Z" },
 ]
 
 [[package]]
@@ -835,7 +835,7 @@ name = "nvidia-cublas"
 version = "13.4.3.11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-nvrtc", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cuda-nvrtc", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/42/4c/88be5ab23a60197dce6c4af7098be80fde0bbd146186d4908e50cc5823ab/nvidia_cublas-13.4.3.11-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:56682374ec2a1c386b20308a834ebb346c438db29db143e6e75b70b1b0009eea", size = 404880902, upload-time = "2026-10-28T16:05:56.301Z" },
@@ -878,7 +878,7 @@ name = "nvidia-cudnn-cu13"
 version = "9.28.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cublas", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ef/6f/94535c450d44a68ef0b43d7a5e54c0e5ecda2ca3db7daec5d54c8d94e0d8/nvidia_cudnn_cu13-9.28.1.4-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:a54f205b1db1f2895d99f398754db1369816f0569dd459731f925635cf7b65ec", size = 516817937, upload-time = "2026-11-06T21:52:16.695Z" },
@@ -889,7 +889,7 @@ name = "nvidia-cufft"
 version = "12.2.0.57"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/28/868ed0c6ade5e6a75b25166b3cf191f4a2ff58ad618c1e40befb776c97c5/nvidia_cufft-12.2.0.57-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:34da27fadf3979b0b042c43823f0530be8408b86df31ee0108e1ca0b621d4ef6", size = 218258101, upload-time = "2026-07-16T09:47:50.978Z" },
@@ -908,9 +908,9 @@ name = "nvidia-cusolver"
 version = "12.2.0.11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
-    { name = "nvidia-cusparse", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cublas", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
+    { name = "nvidia-cusparse", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e4/a4/90f7ade9992190788658c3c285f196fdb9bcc3a5bb93a325c245121d22fd/nvidia_cusolver-12.2.0.11-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:fab5778f6769947389a1a6abc07e635576825a08c0ffc68c3ae7f1392c794b42", size = 227913465, upload-time = "2026-07-16T09:50:56.976Z" },
@@ -921,7 +921,7 @@ name = "nvidia-cusparse"
 version = "12.7.10.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-nvjitlink", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bc/46/3a9700cc13f30c9279af9a862363535c814fa27597199b21fd93cad66237/nvidia_cusparse-12.7.10.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:25907c75e4db1581685f06f61cc6cdecc04611765516a52373e0a18ebd69fa00", size = 150999307, upload-time = "2026-07-16T09:52:17.727Z" },
@@ -956,7 +956,7 @@ name = "nvidia-nvshmem-cu13"
 version = "3.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-cccl", marker = "extra == 'extra-8-quantlab-gpu' or extra != 'extra-8-quantlab-cpu'" },
+    { name = "nvidia-cuda-cccl", marker = "extra != 'extra-8-quantlab-cpu' or extra == 'extra-8-quantlab-gpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/74/5d/674525ba89232e9f7ae71f393ee97a7855e82728099ebda4c377901300e2/nvidia_nvshmem_cu13-3.8.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:81a4d1f666543e6d34df6d2ff940c7da1435e34e186aab6f3c2b48861b64ef38", size = 182092449, upload-time = "2026-09-22T19:29:13.847Z" },
@@ -1493,7 +1493,7 @@ requires-dist = [
     { name = "catboost", specifier = ">=1.2.10" },
     { name = "chronos-forecasting", marker = "extra == 'foundation'", specifier = ">=3" },
     { name = "exchange-calendars", specifier = ">=4.13.4" },
-    { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.168,<0.169" },
+    { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.168.4,<0.169" },
     { name = "httpx", specifier = ">=0.29" },
     { name = "lightgbm", specifier = ">=4.7" },
     { name = "matplotlib", specifier = ">=3.11" },
@@ -1519,15 +1519,15 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'text'", specifier = ">=5.27" },
     { name = "uni2ts", marker = "extra == 'foundation'", specifier = "==2.0.0" },
     { name = "uvicorn", marker = "extra == 'serve'", specifier = ">=0.58,<0.59" },
-    { name = "xgboost", marker = "extra == 'gpu'", specifier = ">=3.4" },
-    { name = "xgboost-cpu", marker = "extra == 'cpu'", specifier = ">=3.4" },
+    { name = "xgboost", marker = "extra == 'gpu'", specifier = ">=3.5.0" },
+    { name = "xgboost-cpu", marker = "extra == 'cpu'", specifier = ">=3.5.0" },
 ]
 provides-extras = ["cpu", "gpu", "text", "foundation", "serve"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "bt", specifier = ">=1.4.1" },
-    { name = "hypothesis", specifier = ">=6.177" },
+    { name = "hypothesis", specifier = ">=6.177.3" },
     { name = "pandas-stubs", specifier = ">=3.1" },
     { name = "pybind11", specifier = ">=3.0" },
     { name = "pyright", specifier = ">=1.1.414" },
@@ -1865,22 +1865,22 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "cuda-bindings", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "cuda-toolkit", extra = ["cudart", "cufft", "cufile", "cupti", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "filelock", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "fsspec", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "jinja2", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "networkx", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "nvidia-cublas", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "nvidia-cudnn-cu13", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "nvidia-cusolver", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "nvidia-cusparselt-cu13", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "nvidia-nccl-cu13", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "nvidia-nvshmem-cu13", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "setuptools", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "sympy", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "triton", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
-    { name = "typing-extensions", marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
+    { name = "cuda-bindings", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "cuda-toolkit", extra = ["cudart", "cufft", "cufile", "cupti", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "filelock", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "fsspec", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "jinja2", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "networkx", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "nvidia-cublas", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "nvidia-cudnn-cu13", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "nvidia-cusolver", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "nvidia-cusparselt-cu13", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "nvidia-nccl-cu13", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "nvidia-nvshmem-cu13", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "setuptools", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "sympy", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "triton", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
+    { name = "typing-extensions", marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9f/1a/932e9bdc4189c0546dd320f43c389e302da61e1432f63e138e03993397a9/torch-2.16.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:a65d916fa7979bbd29200201754b53eeda68d6028b3ba93cff1efb6aea5ac56d", size = 547194962, upload-time = "2026-12-17T15:30:30.79Z" },
@@ -2038,7 +2038,7 @@ dependencies = [
     { name = "numpy" },
     { name = "safetensors" },
     { name = "scipy" },
-    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu') or (extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu')" },
+    { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-8-quantlab-cpu' and extra != 'extra-8-quantlab-gpu') or (extra == 'extra-8-quantlab-cpu' and extra == 'extra-8-quantlab-gpu')" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "extra == 'extra-8-quantlab-cpu'" },
     { name = "torch", version = "2.16.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-8-quantlab-gpu'" },
 ]
@@ -2102,29 +2102,29 @@ wheels = [
 
 [[package]]
 name = "xgboost"
-version = "3.4.1"
+version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "nvidia-nccl-cu13" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/38/a9/295320f741c5be4be996c73ee65a2a11852028c50daa7229adb0d61c330b/xgboost-3.4.1.tar.gz", hash = "sha256:6968a4c71efdfa859df0dfcad0d99211c95c28c4ffd6aecff46efff77d18026a", size = 1231819, upload-time = "2026-08-15T08:39:21.197Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/a7/31e483896066edb329d87df74b8e6319dce74d6fd9fc7455079fa0337d2e/xgboost-3.5.0.tar.gz", hash = "sha256:fe9fc8385e1857db2aa06c80f5f572295cabed4bf4f8d3ed2bb7b04cc3731926", size = 1238588, upload-time = "2026-12-21T14:24:29.773Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/99/c7/bd05c5c430feb347aa040fcc8870135d70b256718deee9bc7d2ca74a77ff/xgboost-3.4.1-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:6adf2afa396da2ae8ed30295b50b99d4712eed9a6e0ce6cfe069290e4335e51f", size = 57615456, upload-time = "2026-08-15T08:39:09.983Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/1b/58852d3f2087a0e6a15a994991fef61a9d67748372e15b38638fde07e359/xgboost-3.5.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:8c11aec48d8fa5cac306bfd9ff5667bfa5a65a83cdfdee10377b9cc1c761f039", size = 65495265, upload-time = "2026-12-21T14:24:14.227Z" },
 ]
 
 [[package]]
 name = "xgboost-cpu"
-version = "3.4.1"
+version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/99/98/c35e165aff81e43b43411662219764abbd246adae2547d360b23194cf75f/xgboost_cpu-3.4.1.tar.gz", hash = "sha256:ee0b249eaa962837cdc4e67adfec54567bfe7386337f3c3a3ce5d68909492e81", size = 1232193, upload-time = "2026-08-15T08:38:40.845Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/69/a2bba2bc42dbe821b20313f782cf3bd3ecfc61c5ab261e5f99afe49f55b6/xgboost_cpu-3.5.0.tar.gz", hash = "sha256:efb1b75d53e888d2899499eaa795d63f4316c737b9f77f4e788c6983a84a9372", size = 1238934, upload-time = "2026-12-21T14:17:32.605Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/aa/80fab64b1a7b0a89e3bf657edcd4a802fad6026a7586d4e0eaec3b6a40d3/xgboost_cpu-3.4.1-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:1f16331f5c6beb2b40fbd4bf2834333062d93c9eb38b76186a5c206841dc1809", size = 5796137, upload-time = "2026-08-15T08:36:53.585Z" },
+    { url = "https://files.pythonhosted.org/packages/77/db/71705804d9016b3473da2e9f14c1d5a0250eae0552f36456ec9304a78b37/xgboost_cpu-3.5.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:fcaa969283cfc268d3fb31f98cb3507591c112362757b73d7ee7c1b82046f32a", size = 6278049, upload-time = "2026-12-21T14:17:28.41Z" },
 ]
 
 [[package]]
