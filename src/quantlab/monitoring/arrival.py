@@ -1,6 +1,6 @@
 """Exact rules about the prices that a forecast is going to read. With one broken, none goes out."""
 
-from collections.abc import Iterable
+from collections.abc import Sequence
 from datetime import date
 from typing import Final, Literal
 
@@ -22,18 +22,17 @@ type Kind = Literal["late", "missing", "schema", "repeated", "empty", "impossibl
 class Fault(Strict):
     kind: Kind
     detail: str
+    days: tuple[date, ...] = ()
 
 
-def holder(tables: TableReader, symbol: str, day: date) -> str | None:
-    """Identifier of the asset that had this symbol on that day: a company may use later the one of another."""
+def symbols(tables: TableReader, day: date) -> dict[str, str]:
+    """Identifier of the asset that has each symbol on a session: a company may use later the one of another."""
     _, closes = sessions.between(day, day)
     if not len(closes):
-        return None
-    names = tables.scan(Table.ASSET_SYMBOL, sessions.instant(closes[0])).filter(
-        (pl.col("symbol") == symbol) & (pl.col("valid_to").is_null() | (pl.col("valid_to") >= day))
-    )
-    found = names.sort("valid_from").collect()["asset_id"].to_list()
-    return found[-1] if found else None
+        return {}
+    names = tables.scan(Table.ASSET_SYMBOL, sessions.instant(closes[0]))
+    there = names.filter(pl.col("valid_to").is_null() | (pl.col("valid_to") >= day)).sort("valid_from").collect()
+    return dict(there.select("symbol", "asset_id").iter_rows())
 
 
 def faults(tables: TableReader, market: str, origin: date, rules: Arrival) -> tuple[Fault, ...]:
@@ -42,7 +41,7 @@ def faults(tables: TableReader, market: str, origin: date, rules: Arrival) -> tu
     `market` is the symbol of the fund that trades every day: a session without it is a session that is missing.
     """
     days, closes = sessions.between(sessions.FIRST, origin)
-    fund = holder(tables, market, days[-1].item())
+    fund = symbols(tables, days[-1].item()).get(market)
     if fund is None:
         raise ConfigError(f"no asset is called '{market}'")
     expected: list[date] = days[-rules.sessions :].tolist()
@@ -57,10 +56,10 @@ def faults(tables: TableReader, market: str, origin: date, rules: Arrival) -> tu
     found: list[Fault] = []
     if origin not in there:
         last = f"the last one is {max(there)}" if there else f"there is none since {expected[0]}"
-        found.append(Fault(kind="late", detail=f"the session of {origin} has not arrived: {last}"))
+        found.append(Fault(kind="late", detail=f"the session of {origin} has not arrived: {last}", days=(origin,)))
     gaps = [day for day in expected if day not in there and day not in rules.known_gaps and day != origin]
     if gaps:
-        found.append(Fault(kind="missing", detail=f"there are no prices in {_listed(gaps)}"))
+        found.append(Fault(kind="missing", detail=f"there are no prices in {_listed(gaps)}", days=tuple(gaps)))
     empty = pl.any_horizontal(pl.col(*PRICES, "volume").is_null() | pl.col(*PRICES, "volume").is_nan())
     crossed = (pl.col("low") > pl.min_horizontal("open", "close") * (1 + ROUNDING)) | (
         pl.col("high") < pl.max_horizontal("open", "close") * (1 - ROUNDING)
@@ -74,14 +73,14 @@ def faults(tables: TableReader, market: str, origin: date, rules: Arrival) -> tu
     )
     for kind, rule, said in exact:
         if broken := bars.filter(rule)["session"].unique().sort().to_list():
-            found.append(Fault(kind=kind, detail=f"{said} in {_listed(broken)}"))
+            found.append(Fault(kind=kind, detail=f"{said} in {_listed(broken)}", days=tuple(broken)))
     marks = of_market.filter(pl.col("session") == origin)["quality"].to_list()
     if any(mark & Quality.THIN_SESSION for mark in marks):
-        found.append(Fault(kind="thin", detail=f"part of the universe has no price on {origin}: it may be arriving"))
+        said = f"part of the universe has no price on {origin}: it may be arriving"
+        found.append(Fault(kind="thin", detail=said, days=(origin,)))
     return tuple(found)
 
 
-def _listed(days: Iterable[date], most: int = 5) -> str:
-    days = list(days)
+def _listed(days: Sequence[date], most: int = 5) -> str:
     shown = ", ".join(map(str, days[:most])) + (", …" if len(days) > most else "")
     return f"{len(days)} session{'' if len(days) == 1 else 's'}: {shown}"

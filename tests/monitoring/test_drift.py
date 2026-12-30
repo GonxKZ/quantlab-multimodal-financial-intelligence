@@ -54,14 +54,15 @@ def test_it_says_which_variable_has_moved(small_panel: Panel) -> None:
     assert after["return"].ks_p < 0.01 < before["return"].ks_p
     assert after["variance"] == before["variance"]
     assert (after["calm"].psi, after["calm"].ks_p) == (0, 1)
-    assert next(iter(after)) == "return"  # what has moved most goes first
+    distances = [shift.psi for shift in after.values()]
+    assert distances == sorted(distances, reverse=True)  # what has moved most goes first
 
 
 def test_one_number_per_session_and_nothing_later(small_panel: Panel) -> None:
     """The assets move together: taken one by one they would pass for hundreds of independent observations."""
     row, watched = 600, small_panel.members
-    daily = np.nanmean(np.where(watched, small_panel.returns, np.nan), 1)
-    recent, before = daily[row - 59 : row + 1], daily[row - 559 : row - 59]
+    daily = np.nanmean(np.where(watched, small_panel.returns, np.nan)[row - 559 : row + 1], 1)
+    recent, before = daily[-60:], daily[:500]
     (found,) = [shift for shift in shifts(small_panel, watched, row, RULES) if shift.name == "return"]
     assert (found.psi, found.ks_p) == pytest.approx((psi(recent, before), ks_2samp(recent, before).pvalue))
     assert shifts(small_panel.until(row), watched[: row + 1], row, RULES) == shifts(small_panel, watched, row, RULES)

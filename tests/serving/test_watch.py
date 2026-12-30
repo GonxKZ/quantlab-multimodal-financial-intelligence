@@ -111,7 +111,7 @@ def test_what_was_seen_at_a_close_does_not_change_later(narrow: Loaded, referenc
 
 
 def test_the_performance_is_the_loss_minus_the_one_of_the_reference(steady: Loaded, reference: Loaded) -> None:
-    """The rehearsal says the variance of its reference: the difference is zero, and with one twice as high it is not."""
+    """The rehearsal says the variance of its reference: the difference is zero. With one twice as high it is not."""
     same = look(steady, reference, RULES, FIRST, LAST)
     assert np.isnan(same.lost[0, 0])  # nothing was known yet of a forecast of that day
     assert np.nanmax(np.abs(same.lost)) == 0

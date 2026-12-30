@@ -1,13 +1,55 @@
 """How long the detector takes with a known fault. Whoever changes a threshold looks here before."""
 
 from collections.abc import Sequence
+from typing import Final
 
 import numpy as np
 from scipy.stats import norm
 
 from quantlab.contracts.forecasts import LEVELS
+from quantlab.contracts.models import Strict
 from quantlab.contracts.panel import Matrix
 from quantlab.monitoring.calibration import Detector, places
+
+YEAR: Final = 252
+FAULTS: Final = (  # what breaks, and with which width and shift
+    ("nothing", 1.0, 0.0),
+    ("the volatility is 30 % short", 0.7, 0.0),
+    ("the volatility is 15 % short", 0.85, 0.0),
+    ("the volatility is 30 % long", 1.3, 0.0),
+    ("the returns rise a quarter of a deviation a day", 1.0, 0.25),
+)
+
+
+class Delay(Strict):
+    """What happens in invented series of one asset where something breaks after a year of good service."""
+
+    fault: str
+    in_a_year: float  # share of the series with an alarm within a year of the fault; with none, they are false
+    in_four: float
+    median: float | None  # sessions until the alarm; None when half of the series had none in four years
+    ninety: float | None  # what nine out of ten do not pass
+
+
+def table(horizons: Sequence[int], threshold: float, series: int = 500, seed: int = 0) -> tuple[Delay, ...]:
+    """How long these thresholds take with each known fault."""
+    found: list[Delay] = []
+    for fault, width, shift in FAULTS:
+        waits = delays(
+            horizons, threshold, series=series, sessions=4 * YEAR, seed=seed, width=width, shift=shift, before=YEAR
+        )
+        waits = waits[~np.isnan(waits)]
+        half, most = (float(np.quantile(waits, share, method="higher")) for share in (0.5, 0.9))
+        found.append(
+            Delay(
+                fault=fault,
+                in_a_year=float((waits <= YEAR).mean()),
+                in_four=float(np.isfinite(waits).mean()),
+                median=half if np.isfinite(half) else None,
+                ninety=most if np.isfinite(most) else None,
+            )
+        )
+    return tuple(found)
 
 
 def delays(

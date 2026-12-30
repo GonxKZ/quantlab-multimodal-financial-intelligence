@@ -4,13 +4,14 @@ volatility/000003/SHA256SUMS    digest of every other file of the version: `sha2
 volatility/000003/card.json     what it is made of
 volatility/000003/parts/        the runs that it comes from, with their weights
 volatility/log.jsonl            who moved an alias or closed an alarm, when and why
+volatility/reviews/             the graphs of each alarm
 """
 
 import os
 import re
 import shutil
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Final, Literal
 
@@ -41,6 +42,7 @@ class Entry(Strict):
     event: Event
     version: int
     alias: str | None = None
+    session: date | None = None  # close of the alarm: who decides about it starts to look again there
     reason: str
     chain: str = ""  # digest of this line and of the one before: an edited history is noticed
 
@@ -94,14 +96,27 @@ class Registry:
 
     def open(self, name: str, version: int) -> tuple[Path, Card]:
         """Folder and card of a version, once every byte of it has been checked."""
-        folder = self.place(name, version)
+        return self.place(name, version), self.card(name, version)
+
+    def card(self, name: str, version: int) -> Card:
+        """What a version says of itself, to show it. Nobody has looked at its other files."""
+        if version not in self.versions(name):
+            raise UnknownNameError(f"there is no version {version} of {name}")
+        file = _not_a_link(_not_a_link(self._folder(name) / f"{version:06d}") / "card.json")
         try:
-            card = Card.model_validate_json((folder / "card.json").read_text(encoding="utf-8"))
+            card = Card.model_validate_json(file.read_text(encoding="utf-8"))
         except (OSError, ValidationError) as error:
             raise AlteredVersionError(f"the card of {name} {version} cannot be read by this program") from error
         if (card.name, card.version) != (name, version):
             raise AlteredVersionError(f"the card of {name} {version} says that it is {card.name} {card.version}")
-        return folder, card
+        return card
+
+    def stamp(self, name: str, version: int) -> tuple[tuple[str, int, int, int], ...]:
+        """Size and dates of every file. While it is the same, nobody has written in the version."""
+        folder = self._folder(name) / f"{version:06d}"
+        there = sorted(folder.rglob("*"))
+        states = ((path, path.lstat()) for path in there)
+        return tuple((path.name, state.st_size, state.st_mtime_ns, state.st_ctime_ns) for path, state in states)
 
     def find(self, reference: str) -> tuple[str, int]:
         """`volatility@champion`, `volatility@3` or, for its champion, `volatility`."""
@@ -122,6 +137,22 @@ class Registry:
 
     def aliases(self, name: str) -> dict[str, int]:
         return {entry.alias: entry.version for entry in self.log(name) if entry.event == "moved" and entry.alias}
+
+    def review(self, name: str, version: int) -> Entry | None:
+        """The alarm that nobody has closed yet, if there is one."""
+        last = [entry for entry in self.log(name) if entry.version == version and entry.event != "moved"][-1:]
+        return last[0] if last and last[0].event == "alarm" else None
+
+    def reviewed(self, name: str, version: int) -> date | None:
+        """Close of the last alarm that somebody decided about."""
+        return max(
+            (e.session for e in self.log(name) if e.version == version and e.event == "decided" and e.session),
+            default=None,
+        )
+
+    def graphs(self, name: str, version: int, session: date) -> Path:
+        """Folder for the report of an alarm."""
+        return self._folder(name) / "reviews" / f"{session}-{version:06d}"
 
     def log(self, name: str) -> tuple[Entry, ...]:
         """Its history, oldest first."""
@@ -144,7 +175,17 @@ class Registry:
             before = entry.chain
         return tuple(entries)
 
-    def write(self, name: str, event: Event, version: int, reason: str, by: str, alias: str | None = None) -> Entry:
+    def write(
+        self,
+        name: str,
+        event: Event,
+        version: int,
+        reason: str,
+        by: str,
+        *,
+        alias: str | None = None,
+        session: date | None = None,
+    ) -> Entry:
         """Add a line to the history. The file is replaced whole: a power cut leaves the old one or the new one.
 
         Who may be the champion is not decided here but in `quantlab.registry.promotion`.
@@ -157,7 +198,15 @@ class Registry:
         folder = self._folder(name)
         with files.alone(folder / ".lock"):
             before = self.log(name)
-            entry = Entry(at=datetime.now(UTC), by=by, event=event, version=version, alias=alias, reason=reason.strip())
+            entry = Entry(
+                at=datetime.now(UTC),
+                by=by,
+                event=event,
+                version=version,
+                alias=alias,
+                session=session,
+                reason=reason.strip(),
+            )
             entry = entry.model_copy(update={"chain": _chain(entry, before[-1].chain if before else "")})
             written = folder / "log.jsonl.new"
             with written.open("w", encoding="utf-8") as file:

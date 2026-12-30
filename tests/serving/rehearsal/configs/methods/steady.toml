@@ -1,4 +1,4 @@
-# The spread of its quantiles is the one of the variance that it says.
+# Quantiles a little wider than its variance says: the variance is an estimate too, and it fails in both directions.
 id = "steady"
 parts = ["reference.log_har"]
-steps = [{ name = "spread" }]
+steps = [{ name = "spread", params = { width = 1.1 } }]

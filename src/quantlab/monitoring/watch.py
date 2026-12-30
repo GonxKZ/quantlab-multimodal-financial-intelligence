@@ -5,7 +5,7 @@ the version gains or loses against the reference, and which variables have moved
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Final
 
@@ -55,6 +55,7 @@ class Watched:
     alarms: tuple[Alarm, ...]  # after each one, everything starts again with the forecasts of that same close
     standings: tuple[Standing, ...]  # at the last close
     moved: tuple[Shift, ...]
+    monthly: tuple[tuple[date, tuple[Shift, ...]], ...]  # the return and the variance at the last close of each month
 
 
 def threshold(rules: Rules, horizons: Sequence[int]) -> int:
@@ -117,7 +118,15 @@ def look(loaded: Loaded, reference: Loaded, rules: Rules, first: date, last: dat
         alarms=tuple(alarms),
         standings=tuple(standing(length - 1, h) for h in range(len(horizons))),
         moved=shifts(panel, watched, len(panel.sessions) - 1, rules.drift),
+        monthly=_monthly(panel, watched, start, rules),
     )
+
+
+def _monthly(panel: Panel, watched: Mask, start: int, rules: Rules) -> tuple[tuple[date, tuple[Shift, ...]], ...]:
+    plain = replace(panel, features={})
+    months = panel.sessions[start:].astype("datetime64[M]")
+    ends = start + np.flatnonzero(np.append(months[1:] != months[:-1], True))
+    return tuple((panel.sessions[row].item(), shifts(plain, watched, int(row), rules.drift)) for row in ends)
 
 
 def scored(panel: Panel, protocol: Protocol) -> Mask:
@@ -154,8 +163,8 @@ def _placed(panel: Panel, said: Forecast, theirs: Panel, other: Forecast) -> Com
         raise UserError("the reference has to say the variance at the same horizons")
     rows = {day: row for row, day in enumerate(theirs.sessions[other.origins].tolist())}
     columns = {name: column for column, name in enumerate(theirs.assets)}
-    row = np.asarray([rows.get(day, -1) for day in panel.sessions[said.origins].tolist()])
-    column = np.asarray([columns.get(name, -1) for name in panel.assets])
+    row: Rows = np.asarray([rows.get(day, -1) for day in panel.sessions[said.origins].tolist()], np.int64)
+    column: Rows = np.asarray([columns.get(name, -1) for name in panel.assets], np.int64)
     known = (row >= 0)[:, None, None] & (column >= 0)[None, :, None]
     return np.where(known, other.variance[row][:, column], np.nan).astype(np.float32)
 

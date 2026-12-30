@@ -77,6 +77,7 @@ def _parts(space: Workspace, method: Method, span: SpanName) -> tuple[dict[str, 
             model=models.get(experiment.model.name).card,
             runs={each: tuple(record.id for record in said) for each, said in found.items()},
             fitted_to=date.fromisoformat(str(found[span][-1].fits[-1]["fit_to"])),
+            parameters=found[span][-1].parameters,
         )
         records += [record for said in found.values() for record in said]
     return parts, records

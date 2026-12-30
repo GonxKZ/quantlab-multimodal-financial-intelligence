@@ -10,7 +10,7 @@ import pytest
 from quantlab.config import read
 from quantlab.contracts.tables import MemoryTables, Quality, Table, visible
 from quantlab.errors import ConfigError
-from quantlab.monitoring.arrival import faults, holder
+from quantlab.monitoring.arrival import faults, symbols
 from quantlab.monitoring.rules import Arrival, Rules
 
 ORIGIN = date(2016, 3, 10)
@@ -168,13 +168,10 @@ def test_several_faults_are_all_told(market: MemoryTables) -> None:
 
 def test_a_symbol_is_of_who_had_it_that_day(market: MemoryTables) -> None:
     """CCC goes from S002 to S003, with a month in between when nobody has it."""
-    assert [holder(market, "CCC", day) for day in (date(2016, 3, 10), date(2016, 4, 20), date(2016, 6, 1))] == [
-        "S002",
-        None,
-        "S003",
-    ]
-    assert holder(market, "SPX", date(2016, 3, 12)) is None  # a Saturday
-    assert holder(market, "NOBODY", ORIGIN) is None
+    days = date(2016, 3, 10), date(2016, 4, 20), date(2016, 6, 1)
+    assert [symbols(market, day).get("CCC") for day in days] == ["S002", None, "S003"]
+    assert symbols(market, ORIGIN)["SPX"] == "ETF0"
+    assert symbols(market, date(2016, 3, 12)) == {}  # a Saturday
     with pytest.raises(ConfigError, match="no asset is called 'NOBODY'"):
         faults(market, "NOBODY", ORIGIN, RULES)
 

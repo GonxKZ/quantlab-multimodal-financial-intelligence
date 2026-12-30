@@ -20,7 +20,7 @@ def registry(tmp_path: Path) -> Registry:
 
 
 def move(registry: Registry, alias: str, version: int, reason: str = "because", by: str = "me") -> None:
-    registry.write(NAME, "moved", version, reason, by, alias)
+    registry.write(NAME, "moved", version, reason, by, alias=alias)
 
 
 def two_files(folder: Path, number: int) -> None:
@@ -86,7 +86,7 @@ def fill(folder, number):
 
 for turn in range(6):
     number = registry.add("volatility", fill)
-    registry.write("volatility", "moved", number, f"turn {turn} of {me}", me, f"mine-{me}")
+    registry.write("volatility", "moved", number, f"turn {turn} of {me}", me, alias=f"mine-{me}")
 """
 
 

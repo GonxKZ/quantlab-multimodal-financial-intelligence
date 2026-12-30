@@ -56,11 +56,7 @@ class Loaded:
 
         The panel ends at `last`, so no answer can come from later data.
         """
-        sealed, begins = self.card.protocol.sealed_from, self._begins()
-        if last >= sealed and self.card.permit_sha256 is None and self._space.permit() is None:
-            raise SealedPeriodError(f"origins from {sealed} on wait for a plan that nobody has opened")
-        if last < begins:
-            raise UnknownOriginError(f"{self.card.name} {self.card.version} says nothing before {begins}")
+        self.may_speak(last)
         plain, panels, said = self._everything(last)
 
         def seeds_of(name: str) -> list[Forecast]:
@@ -69,6 +65,14 @@ class Loaded:
 
         read = {name: values for panel in panels.values() for name, values in panel.features.items()}
         return replace(plain, features=read), combine(self.card.method, plain, seeds_of)
+
+    def may_speak(self, origin: date) -> None:
+        """An error when the version has nothing to say at a close, or when nobody may ask yet."""
+        sealed, begins = self.card.protocol.sealed_from, self._begins()
+        if origin >= sealed and self.card.permit_sha256 is None and self._space.permit() is None:
+            raise SealedPeriodError(f"origins from {sealed} on wait for a plan that nobody has opened")
+        if origin < begins:
+            raise UnknownOriginError(f"{self.card.name} {self.card.version} says nothing before {begins}")
 
     def changed(self) -> tuple[str, ...]:
         """The experiments whose models do not say again what their runs left written, together or one at a time.

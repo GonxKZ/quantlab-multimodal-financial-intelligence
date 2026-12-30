@@ -37,4 +37,4 @@ def move(registry: Registry, space: Workspace, name: str, alias: str, version: i
                 f"{', '.join(changed)} does not repeat here what its runs said: the tables, a library or the "
                 f"processor are others. It was trained with the data {card.data_version}"
             )
-    return registry.write(name, "moved", version, reason, by, alias)
+    return registry.write(name, "moved", version, reason, by, alias=alias)

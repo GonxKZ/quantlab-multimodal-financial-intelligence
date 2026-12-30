@@ -15,6 +15,7 @@ class Part(Strict):
     model: ModelCard
     runs: dict[SpanName, tuple[str, ...]]  # one per seed; the ones of the last span keep the weights
     fitted_to: date  # last session that the last fit saw
+    parameters: int  # of that fit; one that estimates nothing does not grow old
 
 
 class Card(Strict):
