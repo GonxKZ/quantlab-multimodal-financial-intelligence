@@ -1,0 +1,11 @@
+[
+ {"name": "scoring: a normal has no density", "file": "quantlab/evaluation/scoring.py", "old": "return not np.isnan(getattr(said, quantity.needs)).all()", "new": "return bool(np.isfinite(getattr(said, quantity.needs)).any())", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "contrasts: share of the fair form", "file": "quantlab/evaluation/contrasts.py", "old": "\"qlike\": \"relative_qlike\"", "new": "\"qlike\": \"qlike\"", "tests": "tests/evaluation/test_contrasts.py"},
+ {"name": "contrasts: the other sign", "file": "quantlab/evaluation/contrasts.py", "old": "return -high / self.scale, -low / self.scale", "new": "return low / self.scale, high / self.scale", "tests": "tests/evaluation/test_contrasts.py"},
+ {"name": "detectable: normal", "file": "quantlab/confirmatory/detectable.py", "old": "degrees = 2 * many", "new": "degrees = 10**6", "tests": "tests/confirmatory/test_detectable.py"},
+ {"name": "detectable: one tail", "file": "quantlab/confirmatory/detectable.py", "old": "1 - ALPHA / tests / 2)", "new": "1 - ALPHA / tests)", "tests": "tests/confirmatory/test_detectable.py"},
+ {"name": "verdicts: holm over all", "file": "quantlab/confirmatory/verdicts.py", "old": "if contrast.confirmatory and contrast.decidable]", "new": "if contrast.confirmatory]", "tests": "tests/confirmatory/test_verdicts.py"},
+ {"name": "verdicts: plain values", "file": "quantlab/confirmatory/verdicts.py", "old": "values = holm(np.asarray(", "new": "values = (lambda p: p)(np.asarray(", "tests": "tests/confirmatory/test_verdicts.py"},
+ {"name": "verdicts: worse is equivalent", "file": "quantlab/confirmatory/verdicts.py", "old": "if answer.gain < 0:", "new": "if smallest is not None and answer.gain < -smallest:", "tests": "tests/confirmatory/test_verdicts.py"},
+ {"name": "verdicts: interval of 95", "file": "quantlab/confirmatory/verdicts.py", "old": "answer.interval(0.9)", "new": "answer.interval(0.99)", "tests": "tests/confirmatory/test_verdicts.py"}
+]

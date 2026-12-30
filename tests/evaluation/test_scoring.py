@@ -71,6 +71,7 @@ def scores_of(ground: Ground, methods: dict[str, Forecast]) -> Scores:
 
 def value(scores: Scores, method: str, metric: str, horizon: int = 1, group: str = "all") -> float:
     here = scores.tables["scores"].filter(method=method, metric=metric, horizon=horizon, group=group)
+    assert len(here) == 1, f"{len(here)} values of {metric} at {horizon} for {method}, {group}"
     return here["value"].item()
 
 

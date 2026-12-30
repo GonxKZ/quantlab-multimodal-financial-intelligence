@@ -19,27 +19,10 @@ env:
   UV_VERSION: "0.14.0"
 
 jobs:
-  list:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    outputs:
-      names: ${{ steps.names.outputs.names }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: names
-        run: echo "names=$(cd .try/jobs && printf '%s\n' *.sh | jq -Rnc '[inputs]')" >>"$GITHUB_OUTPUT"
-
   try:
-    needs: list
-    name: ${{ matrix.name }}
+    name: What this push asks for
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        name: ${{ fromJSON(needs.list.outputs.names) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,7 +32,4 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
       - run: make setup
-      - name: this
-        env:
-          NAME: ${{ matrix.name }}
-        run: bash ".try/jobs/$NAME"
+      - run: bash .try/run.sh

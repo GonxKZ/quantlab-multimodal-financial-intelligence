@@ -271,7 +271,7 @@ def score(ground: Ground, said: Said, reference: str) -> Scores:
                 found = {
                     method: quantity.losses(spoken[k], truth, said[reference][k])
                     for method, spoken in said.items()
-                    if np.isfinite(getattr(spoken[k], quantity.needs)).any()
+                    if _gives(spoken[k], quantity)
                 }
                 rows = books.share(name, truth, found)
                 if rows.any():
@@ -287,7 +287,7 @@ def means(ground: Ground, spoken: tuple[Spoken, ...], reference: str, said: Said
         for k, truth in enumerate(ground.truths):
             for name, quantity in QUANTITIES.items():
                 rows = scores.shared.get((name, truth.horizon))
-                if rows is not None and np.isfinite(getattr(spoken[k], quantity.needs)).any():
+                if rows is not None and _gives(spoken[k], quantity):
                     metrics = quantity.losses(spoken[k], truth, said[reference][k])
                     lines += [
                         {"horizon": truth.horizon, "metric": metric, "value": _mean(ground.daily(values, rows))}
@@ -295,6 +295,11 @@ def means(ground: Ground, spoken: tuple[Spoken, ...], reference: str, said: Said
                         if metric in GROUPED
                     ]
     return lines
+
+
+def _gives(said: Spoken, quantity: Quantity) -> bool:
+    """Infinite degrees of freedom are an answer: a normal."""
+    return not np.isnan(getattr(said, quantity.needs)).all()
 
 
 def _mean(series: Matrix) -> float:

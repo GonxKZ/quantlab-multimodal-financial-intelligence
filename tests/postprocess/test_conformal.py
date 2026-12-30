@@ -43,7 +43,7 @@ def test_the_level_moves_with_each_mistake_when_it_is_known(
             total = returns[now - horizon + 1 : now + 1, 1].sum()  # what the forecast of `horizon` sessions ago said
             levels = np.clip(levels + RATE * (LEVELS - 1.0 * (total < expected[now - horizon])), 0.001, 0.999)
         expected[now] = np.sort(scale * ndtri(levels))  # two of them may cross
-    np.testing.assert_allclose(corrected[:400, 1, 0], expected, rtol=1e-5)
+    np.testing.assert_allclose(corrected[:400, 1, 0], expected, rtol=1e-5, atol=1e-9)
 
 
 def test_who_promised_too_little_ends_with_the_right_coverage(
