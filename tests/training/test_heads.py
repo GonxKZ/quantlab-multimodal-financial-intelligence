@@ -74,7 +74,7 @@ def test_the_quantiles_and_the_tail_of_a_t_are_its_own(degrees: float) -> None:
     fields = heads.StudentT(WIDTH).fields({name: torch.full((1, 3), value) for name, value in parts.items()})
     np.testing.assert_allclose(fields["quantiles"][0, 0], stats.t.ppf(LEVELS, degrees, 0.01, scale), rtol=1e-4)
     for place, alpha in enumerate(ALPHAS):
-        below, _ = integrate.quad(lambda level: stats.t.ppf(level, degrees, 0.01, scale), 0, alpha)
+        below, _ = integrate.quad(lambda level: float(stats.t.ppf(level, degrees, 0.01, scale)), 0, alpha)
         assert fields["shortfall"][0, 0, place] == pytest.approx(below / alpha, rel=1e-4)
 
 

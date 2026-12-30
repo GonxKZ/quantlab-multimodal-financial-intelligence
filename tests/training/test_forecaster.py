@@ -8,6 +8,7 @@ from typing import cast
 import numpy as np
 import pytest
 import torch
+from numpy.typing import NDArray
 from torch import Tensor, nn
 
 from quantlab import models, provenance
@@ -169,17 +170,21 @@ def test_every_loss_gives_the_quantities_of_its_head(small_panel: Panel, loss: s
 
 
 def test_who_learns_logarithms_answers_with_a_mean(small_panel: Panel) -> None:
-    """exp(m + s^2 / 2), with the errors of its own fit: the median alone would fall short every day."""
+    """exp(m + s^2 / 2), with the errors of its own fit. The median alone falls short of what happens on average."""
+    panel, origins = small_panel.until(400), np.arange(21, 380)
+    seen = np.stack([future_variance(panel, h).value[origins] for h in HORIZONS], -1)
+    use = panel.members[origins] & np.isfinite(seen).all(-1)
     model = gru(SHORT | {"loss": "mse_log"})
-    model.fit(small_panel.until(400), WINDOW, HORIZONS, seed=0)
-    owed = model.head.owed.clone()
-    assert (owed > 0.05).all()
-    with_errors = model.predict(small_panel.until(419), LATER).variance
-    model.head.owed.zero_()
-    without = model.predict(small_panel.until(419), LATER).variance
-    assert with_errors is not None
-    assert without is not None
-    np.testing.assert_allclose((with_errors / without)[0, 0], np.exp(owed.numpy()), rtol=1e-5)
+    model.fit(panel, WINDOW, HORIZONS, seed=0)
+    ratios = list[NDArray[np.float64]]()
+    for owed in (model.head.owed.clone(), torch.zeros(3)):
+        model.head.owed.copy_(owed)
+        said = model.predict(panel, origins).variance
+        assert said is not None
+        ratios.append((seen[use] / said[use]).mean(0))
+    mean, median = ratios
+    assert (median > 1).all()
+    assert (np.abs(mean - 1) < np.abs(median - 1)).all()
 
 
 def test_a_day_without_a_forecast_to_correct_has_no_answer(small_panel: Panel) -> None:
@@ -192,9 +197,9 @@ def test_a_day_without_a_forecast_to_correct_has_no_answer(small_panel: Panel) -
 
 
 def test_who_is_not_in_the_universe_teaches_nothing(small_panel: Panel) -> None:
-    first = np.arange(len(small_panel.assets)) == 0
-    without = replace(small_panel, members=small_panel.members & ~first)
-    wild = replace(without, variance=np.where(first, small_panel.variance * 50, small_panel.variance))
+    company = np.arange(len(small_panel.assets)) == 2
+    without = replace(small_panel, rank=np.where(company, 0, small_panel.rank).astype(np.int16))
+    wild = replace(without, variance=np.where(company, small_panel.variance * 50, small_panel.variance))
     assert fitted(wild)[0].curves == fitted(without)[0].curves != fitted(small_panel)[0].curves
 
 
