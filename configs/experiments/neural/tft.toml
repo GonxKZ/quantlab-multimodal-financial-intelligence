@@ -1,0 +1,17 @@
+id = "neural.tft"
+hypothesis = "H9: the timetable and slow variables add something, and a network knows when"
+seeds = { B = 3 }
+
+[data]
+features = ["macro.release", "macro.rates", "fundamentals.ratios"]
+
+[model]
+name = "neural.tft"
+
+[model.params.slow]
+macro = ["macro."]
+accounts = ["fundamentals."]
+
+[refit]
+window = "expanding"
+every = 504

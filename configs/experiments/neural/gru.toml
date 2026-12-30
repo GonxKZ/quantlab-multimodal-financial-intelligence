@@ -1,0 +1,10 @@
+id = "neural.gru"
+hypothesis = "H9: two gates are enough to see what a linear layer does not"
+seeds = { B = 3 }
+
+[model]
+name = "neural.gru"
+
+[refit]
+window = "expanding"
+every = 504

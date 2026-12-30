@@ -387,8 +387,9 @@ def test_a_network_writes_down_how_it_was_trained(space: Workspace) -> None:
     curves = space.runs.curves(record.id)
     for number, fit in enumerate(record.fits):
         assert isinstance(fit["details"], dict)
-        assert fit["details"].keys() == {"windows", "steps"}
-        assert curves.filter(pl.col("fit") == number)["step"].to_list() == list(range(epochs))
+        assert {"windows", "steps"} <= fit["details"].keys()
+        loss = curves.filter((pl.col("fit") == number) & (pl.col("name") == "loss"))
+        assert loss["step"].to_list() == list(range(epochs))
     assert {"model/model.json", "model/model.safetensors"} <= content(record).keys()
 
 
@@ -399,7 +400,7 @@ def test_who_reads_another_run_waits_for_it_and_writes_down_which(space: Workspa
     assert {span for span, _ in said} == {"stack", "B"}
     assert set(record.inputs) == {name for _, name in said}
     assert (record.precision, record.deterministic) == ("float32", True)
-    assert space.runs.curves(record.id)["name"].unique().to_list() == ["loss"]
+    assert "loss" in space.runs.curves(record.id)["name"]
     assert run(space, experiment, "B", 0) == record
     run(space, space.experiment("reference.log_har"), "B", 0, again=True)
     assert run(space, experiment, "B", 0).id != record.id

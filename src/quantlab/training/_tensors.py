@@ -18,6 +18,22 @@ def chunks(values: Tensor, size: int) -> tuple[Tensor, ...]:
     return torch.split(values, size)  # pyright: ignore[reportUnknownMemberType]
 
 
+def numbers(values: Tensor) -> list[float]:
+    return values.tolist()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+
+
+def backward(loss: Tensor) -> None:
+    loss.backward()  # pyright: ignore[reportUnknownMemberType]
+
+
+def step(optimizer: torch.optim.Optimizer) -> None:
+    optimizer.step()  # pyright: ignore[reportUnknownMemberType]
+
+
+def compile_whole(network: torch.nn.Module) -> None:
+    network.compile()  # pyright: ignore[reportUnknownMemberType]
+
+
 def set_seed(seed: int) -> None:
     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
 

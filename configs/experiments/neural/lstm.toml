@@ -1,0 +1,10 @@
+id = "neural.lstm"
+hypothesis = "H9: a memory with gates sees in the last 63 sessions what a linear layer does not"
+seeds = { B = 3 }
+
+[model]
+name = "neural.lstm"
+
+[refit]
+window = "expanding"
+every = 504

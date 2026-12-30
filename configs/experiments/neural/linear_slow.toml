@@ -1,0 +1,20 @@
+id = "neural.linear_slow"
+hypothesis = "H9: the control of a network that also reads the timetable and slow variables"
+seeds = { B = 3 }
+
+[data]
+features = ["macro.release", "macro.rates", "fundamentals.ratios"]
+
+[model]
+name = "neural.linear"
+
+[model.params.network]
+calendar = true
+
+[model.params.slow]
+macro = ["macro."]
+accounts = ["fundamentals."]
+
+[refit]
+window = "expanding"
+every = 504
