@@ -339,6 +339,12 @@ def test_a_split_on_a_day_without_a_session_counts_on_the_next_one(world: World,
     np.testing.assert_array_equal(built(other, LAST, ()).returns, panel.returns)
 
 
+def test_a_price_of_a_day_without_a_session_is_refused(world: World) -> None:
+    sunday = pl.col("session").replace(date(2015, 3, 9), date(2015, 3, 8))
+    with pytest.raises(TableError, match="a day without a session"):
+        built(edited(world.tables, Table.DAILY_BAR, lambda bars: bars.with_columns(sunday)), LAST, ())
+
+
 def test_a_row_used_before_it_exists_is_rejected(world: World) -> None:
     rows = world.tables.scan(Table.DAILY_BAR, LATER).collect()
     with pytest.raises(TableError, match="used before it happened"):

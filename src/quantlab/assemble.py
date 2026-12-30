@@ -48,8 +48,10 @@ def assemble(
         .sort("asset_id", "session")
         .collect()
     )
-    row = np.searchsorted(days, bars["session"].to_numpy().astype("datetime64[D]"))
-    column = np.searchsorted(np.asarray(assets), bars["asset_id"].to_numpy())
+    dated = bars["session"].to_numpy().astype("datetime64[D]")
+    row, column = np.searchsorted(days, dated), np.searchsorted(np.asarray(assets), bars["asset_id"].to_numpy())
+    if closed := int((days[row] != dated).sum()):
+        raise TableError(f"{Table.DAILY_BAR}: {closed} rows have the date of a day without a session")
     _known_in_time(Table.DAILY_BAR, bars, closes[row])
     shape = (len(days), len(assets))
 
