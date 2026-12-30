@@ -97,7 +97,7 @@ MUTANTS = [
     (O, "NEAR: Final = 31", "NEAR: Final = 32"),
     (O, 'pl.col("valid_to").is_not_null() & ', ""),
     (O, "maintain_order=True).last()", "maintain_order=True).first()"),
-    (O, "known = instant(panel.closes[-1])", "known = instant(panel.closes[-1] + np.timedelta64(60, "D"))"),
+    (O, "known = instant(panel.closes[-1])", "known = instant(panel.closes[-1] + np.timedelta64(60, 'D'))"),
     (O, 'reason = "bankrupt" if "1.03" in items else "bought" if "2.01" in items', 'reason = "bought" if "2.01" in items else "bankrupt" if "1.03" in items'),
     (O, "int(priced[-1]) + 1, column", "int(priced[-1]), column"),
     (O, "or priced[-1] == len(panel.sessions) - 1", ""),
