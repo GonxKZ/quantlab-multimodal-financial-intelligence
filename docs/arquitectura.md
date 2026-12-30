@@ -53,7 +53,7 @@ No hay capas de dominio, aplicación e infraestructura. Los límites con el exte
 
 **Tablas.** Hay once, y sus columnas y claves están en `contracts/tables.py`. Las que describen el mundo llevan tres fechas: cuándo ocurrió el hecho (`event_at`), cuándo lo publicó la fuente (`published_at`) y desde cuándo puede usarlo un modelo (`available_at`). El código solo filtra por la tercera. Un informe que la empresa presenta a las 17:45 entra al día siguiente, porque el mercado ya había cerrado. `check` rechaza una fila que se use antes de ocurrir o de publicarse, una clave repetida y una columna de otro tipo.
 
-**Panel.** Es una matriz con una fila por sesión y una columna por activo. La fila `t` contiene solo lo que se sabía al cierre de esa sesión, y un hueco es un valor que no se observó. `Panel.until(t)` borra de verdad todo lo posterior.
+**Panel.** Es una matriz con una fila por sesión y una columna por activo. La fila `t` contiene solo lo que se sabía al cierre de esa sesión, y un hueco es un valor que no se observó. Si un día falta el precio, el retorno de la sesión siguiente cuenta todo lo que pasó desde el último cierre visto, también las divisiones y los dividendos. `Panel.until(t)` borra de verdad todo lo posterior.
 
 **Bloque.** Un ajuste sirve para varias fechas seguidas: ese es el bloque. En el ajuste, la etiqueta de una fecha que aún no se había resuelto es un hueco, así que el modelo no puede aprender de ella.
 
@@ -102,6 +102,7 @@ Las descargas siguen la misma idea: cada archivo se guarda con el nombre de su h
 |---|---|
 | Una división de acciones | Un precio que se divide entre cuatro parece una caída del 75 % |
 | Un dividendo | El precio baja sin que nadie haya perdido dinero |
+| Un dividendo la víspera de una división | Si esos días falta el precio, se suma lo que cobró una acción antigua al precio de una nueva |
 | Una empresa que deja de cotizar | Si se borra, el pasado parece mejor de lo que fue |
 | Un símbolo que pasa a otra empresa | Las cuentas de una se cuelgan de los precios de la otra |
 | Una empresa con precios que entra tarde en el universo | Un modelo aprende de alguien que nadie sabía que iba a importar |

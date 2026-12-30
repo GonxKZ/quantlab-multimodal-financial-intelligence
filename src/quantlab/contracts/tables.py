@@ -92,8 +92,8 @@ TABLES: Final[Mapping[Table, TableSpec]] = {
             "asset_id": pl.String(),
             "ex_date": pl.Date(),
             "kind": pl.String(),  # split, dividend or spin_off
-            "factor": pl.Float64(),  # new price over old price; 1 for a dividend
-            "cash": pl.Float64(),
+            "factor": pl.Float64(),  # new price over old price, 1 for a dividend; NaN leaves that night without a value
+            "cash": pl.Float64(),  # in the shares that there are after a split of the same day
             "confirmed": pl.Boolean(),
         },
         ("asset_id", "ex_date", "kind"),

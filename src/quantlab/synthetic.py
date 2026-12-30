@@ -1,8 +1,9 @@
 """An invented market with known parameters, for tests, the demo and the continuous integration.
 
-It repeats the traps of the real data: a split, a dividend, a company that goes bankrupt, a symbol that a second
-company uses later, a company that joins the universe long after its first price, a macro figure that is corrected,
-notices and accounts sent after the close, and a debt that is told again a year later with another number.
+It repeats the traps of the real data: a dividend, another one on the eve of a split, a company that goes bankrupt, a
+symbol that a second company uses later, a company that joins the universe long after its first price, a macro figure
+that is corrected, notices and accounts sent after the close, and a debt that is told again a year later with another
+number.
 """
 
 import hashlib
@@ -28,6 +29,7 @@ class World:
     tables: MemoryTables
     names: tuple[str, ...]  # [N] identifier of each column of the truth
     daily_variance: NDArray[np.float64]  # [T, N] the true one, which no model may read
+    returns: NDArray[np.float64]  # [T, N] the true log returns, also of who does not trade
 
 
 def invent(first: date, last: date, stocks: int = 10, places: int = 7, seed: int = 0) -> World:
@@ -63,10 +65,12 @@ def invent(first: date, last: date, stocks: int = 10, places: int = 7, seed: int
     }
     volume = np.exp(rng.normal(np.linspace(14.0, 12.0, width), 0.3, (length, width)))
     volume[:, -1] *= np.exp(np.linspace(-2.0, 4.0, length))
-    split, paid, gone = length // 2, length // 3, 3 * length // 4
+    paid, split, gone = length // 3, length // 2, 3 * length // 4
+    cash = 0.01 * prices["open"][[paid, split - 1], [3, 2]]
     for values in prices.values():
-        values[split:, 2] /= 4  # S000 splits four for one
-        values[paid:, 3] -= 0.5 * values[paid:, 3] / values[paid, 3]  # S001 pays about one per cent
+        values[paid:, 3] *= 0.99  # S001 pays one per cent of its price
+        values[split - 1 :, 2] *= 0.99  # so does S000, which splits four for one on the next day
+        values[split:, 2] /= 4
     volume[split:, 2] *= 4
     alive = np.ones((length, width), np.bool_)
     alive[gone:, 4] = False  # S002 stops trading, and S003 takes its symbol a month later
@@ -81,18 +85,17 @@ def invent(first: date, last: date, stocks: int = 10, places: int = 7, seed: int
             "quality": np.zeros(len(rows), np.uint16),
         }
     ).with_columns(*_at(closes[rows]), *_origin(TimeBasis.SESSION_CLOSE))
-    factor_day, cash_day = days[split].item(), days[paid].item()
-    cash = float(0.5 * np.exp(log_close[paid - 1, 3]) / np.exp(log_close[paid, 3]))
+    happens = np.asarray([paid, split - 1, split], np.int64)
     actions = pl.DataFrame(
         {
-            "asset_id": ["S000", "S001"],
-            "ex_date": [factor_day, cash_day],
-            "kind": ["split", "dividend"],
-            "factor": [0.25, 1.0],
-            "cash": [0.0, cash],
-            "confirmed": [True, True],
+            "asset_id": ["S001", "S000", "S000"],
+            "ex_date": days[happens],
+            "kind": ["dividend", "dividend", "split"],
+            "factor": [1.0, 1.0, 0.25],
+            "cash": [*cash, 0.0],
+            "confirmed": [True] * 3,
         }
-    ).with_columns(*_at(closes[[split - 1, paid - 1]]), *_origin(TimeBasis.SESSION_CLOSE))
+    ).with_columns(*_at(closes[happens - 1]), *_origin(TimeBasis.SESSION_CLOSE))
     symbols = pl.DataFrame(
         {
             "asset_id": names,
@@ -115,7 +118,7 @@ def invent(first: date, last: date, stocks: int = 10, places: int = 7, seed: int
         **_texts(days, alive, symbols["symbol"].to_list(), rng),
         **_accounts(days, alive, symbols["symbol"].to_list(), rng),
     }
-    return World(MemoryTables(tables, f"synthetic-{seed}"), tuple(names), truth)
+    return World(MemoryTables(tables, f"synthetic-{seed}"), tuple(names), truth, moves.sum(-1))
 
 
 def _members(

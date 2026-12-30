@@ -34,8 +34,8 @@ An invented market of 9 companies and 2 funds, 2010-01-04 to 2014-12-31. No pric
 Forecasts of the variance over the next sessions, made at every close from 2014-01-02 to 2014-12-31.
 
 QLIKE, the lower the better        1 ahead     5 ahead    21 ahead
-reference.ewma                     -8.0931     -6.4763     -5.0318
-reference.log_har                  -8.0997     -6.4822     -5.0375
+reference.ewma                     -8.0971     -6.4804     -5.0358
+reference.log_har                  -8.1037     -6.4861     -5.0413
 ```
 
 Las columnas son horizontes de 1, 5 y 21 sesiones de bolsa. QLIKE mide cuánto se aleja la varianza prevista de la que hubo y castiga más quedarse corto que pasarse. Sale negativo porque la varianza de un día es un número muy pequeño y la fórmula toma su logaritmo. `reference.ewma` es una media de los días pasados que da más peso a los últimos; `reference.log_har`, una regresión con las medias de un día, una semana y un mes. Que una gane aquí no dice nada de un mercado real.

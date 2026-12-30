@@ -1,6 +1,7 @@
 """Rules that every component must meet. A new module is tested as soon as its file exists."""
 
 import argparse
+from collections.abc import Callable
 from dataclasses import fields, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -32,6 +33,7 @@ PLACEBOS = discovery.names("quantlab.placebos")
 SOURCES = discovery.names("quantlab.sources")
 COMMANDS = discovery.names("quantlab.commands")
 SEALED = date(2016, 10, 1)
+LATER = instant(np.datetime64("2030-01-01"))
 
 
 @pytest.fixture(scope="session")
@@ -52,7 +54,7 @@ def altered(tables: MemoryTables, change: str, moment: datetime) -> MemoryTables
     """The same tables with a future of nonsense, or with their rows in another order."""
     frames: dict[Table, pl.DataFrame] = {}
     for table in tables.versions:
-        rows = tables.scan(table, instant(np.datetime64("2030-01-01"))).collect()
+        rows = tables.scan(table, LATER).collect()
         if change == "poison" and "available_at" in rows.columns:
             numbers = [c for c, kind in rows.schema.items() if kind == pl.Float64]
             late = pl.col("available_at") > moment
@@ -61,6 +63,12 @@ def altered(tables: MemoryTables, change: str, moment: datetime) -> MemoryTables
             )
         frames[table] = rows.sample(fraction=1.0, shuffle=True, seed=1) if change == "shuffle" else rows
     return MemoryTables(frames, tables.version)
+
+
+def edited(tables: MemoryTables, table: Table, change: Callable[[pl.DataFrame], pl.DataFrame]) -> MemoryTables:
+    """The same tables, with one of them changed."""
+    frames = {name: tables.scan(name, LATER).collect() for name in tables.versions}
+    return MemoryTables(frames | {table: change(frames[table])}, "edited")
 
 
 @pytest.mark.parametrize("name", FEATURES)
@@ -258,17 +266,61 @@ def test_a_company_that_stops_trading_keeps_its_last_labels(panel: Panel) -> Non
 
 
 def test_splits_and_dividends_are_not_moves(world: World, panel: Panel) -> None:
-    truth = world.daily_variance[:, [world.names.index(asset) for asset in panel.assets]]
-    ratio = panel.variance / truth
-    days = {"S000": len(panel.sessions) // 2, "S001": len(panel.sessions) // 3}
-    for name, day in days.items():
-        assert ratio[day, panel.assets.index(name)] < 20
+    columns = [world.names.index(asset) for asset in panel.assets]
+    traded = np.isfinite(panel.dollar_volume)
+    follows = traded & (traded.cumsum(0) > 1)  # the first price of a company has none before it
+    np.testing.assert_allclose(panel.returns, np.where(follows, world.returns[:, columns], np.nan), atol=1e-12)
     # the range of a price seen every five minutes falls short of the true one, so the average stays below one
-    assert 0.75 < np.nanmean(ratio) < 1.0
+    assert 0.75 < np.nanmean(panel.variance / world.daily_variance[:, columns]) < 1.0
+
+
+def test_a_split_or_a_dividend_on_a_day_without_a_price_is_not_lost(world: World) -> None:
+    """The night lasts until the next price, and everything that happened in it counts."""
+    happened = world.tables.scan(Table.CORPORATE_ACTION, LATER).select("asset_id", session="ex_date").collect()
+
+    def with_gaps(bars: pl.DataFrame) -> pl.DataFrame:
+        return bars.join(happened, on=["asset_id", "session"], how="anti").sample(fraction=0.7, seed=0)
+
+    gaps = built(edited(world.tables, Table.DAILY_BAR, with_gaps), LAST, ())
+    traded, columns = np.isfinite(gaps.dollar_volume), [world.names.index(asset) for asset in gaps.assets]
+    assert (np.isfinite(gaps.returns).sum(0) == traded.sum(0) - 1).all()
+    total = world.returns[:, columns].cumsum(0)
+    since_the_first = total - total[traded.argmax(0), np.arange(len(columns))]
+    # what was paid would have moved with a price that nobody saw: it is worth less than a thousandth
+    np.testing.assert_allclose(np.nancumsum(gaps.returns, 0)[traded], since_the_first[traded], atol=1e-3)
+
+
+def test_a_payment_on_the_day_of_a_split_is_in_the_new_shares(world: World) -> None:
+    """With no price on the eve of the split, a dollar paid then is a quarter of a dollar paid on the day."""
+    eve, day, mine = date(2015, 7, 2), date(2015, 7, 6), pl.col("asset_id") == "S000"
+    tables = edited(world.tables, Table.DAILY_BAR, lambda bars: bars.remove(mine & (pl.col("session") == eve)))
+    paid = mine & (pl.col("kind") == "dividend")
+    a_quarter = [
+        pl.when(paid).then(pl.lit(day)).otherwise(pl.col("ex_date")).alias("ex_date"),
+        pl.when(paid).then(pl.col("cash") / 4).otherwise(pl.col("cash")).alias("cash"),
+    ]
+    other = edited(tables, Table.CORPORATE_ACTION, lambda rows: rows.with_columns(a_quarter))
+    assert other.versions[Table.CORPORATE_ACTION] != tables.versions[Table.CORPORATE_ACTION]
+    np.testing.assert_allclose(built(other, LAST, ()).returns, built(tables, LAST, ()).returns, atol=1e-12)
+
+
+def test_a_split_that_nobody_confirmed_leaves_one_night_without_a_value(world: World, panel: Panel) -> None:
+    unknown = pl.when(pl.col("kind") == "split").then(np.nan).otherwise(pl.col("factor")).alias("factor")
+    other = built(edited(world.tables, Table.CORPORATE_ACTION, lambda rows: rows.with_columns(unknown)), LAST, ())
+    expected = panel.returns.copy()
+    expected[len(panel.sessions) // 2, panel.assets.index("S000")] = np.nan
+    np.testing.assert_array_equal(other.returns, expected)
+
+
+def test_a_split_on_a_day_without_a_session_counts_on_the_next_one(world: World, panel: Panel) -> None:
+    holiday = pl.col("ex_date").replace(date(2015, 7, 6), date(2015, 7, 3))
+    other = edited(world.tables, Table.CORPORATE_ACTION, lambda rows: rows.with_columns(holiday))
+    assert other.versions[Table.CORPORATE_ACTION] != world.tables.versions[Table.CORPORATE_ACTION]
+    np.testing.assert_array_equal(built(other, LAST, ()).returns, panel.returns)
 
 
 def test_a_row_used_before_it_exists_is_rejected(world: World) -> None:
-    rows = world.tables.scan(Table.DAILY_BAR, instant(np.datetime64("2030-01-01"))).collect()
+    rows = world.tables.scan(Table.DAILY_BAR, LATER).collect()
     with pytest.raises(TableError, match="used before it happened"):
         check(Table.DAILY_BAR, rows.with_columns(pl.col("event_at") + timedelta(hours=1)))
 
@@ -285,7 +337,7 @@ def test_a_price_that_arrived_late_does_not_enter_its_own_session(world: World) 
 
 
 def test_a_text_enters_at_the_first_close_that_knew_it(world: World, panel: Panel) -> None:
-    texts = world.tables.scan(Table.DOCUMENT, instant(np.datetime64("2030-01-01"))).collect().sort("available_at")
+    texts = world.tables.scan(Table.DOCUMENT, LATER).collect().sort("available_at")
     moments = {
         kind: rows["available_at"].to_list() for (kind,), rows in texts.partition_by("kind", as_dict=True).items()
     }

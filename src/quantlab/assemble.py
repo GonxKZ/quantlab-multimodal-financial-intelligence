@@ -10,7 +10,7 @@ import polars as pl
 from quantlab import sessions
 from quantlab.contracts.components import FeatureSpec
 from quantlab.contracts.forecasts import Forecast
-from quantlab.contracts.panel import AssetKind, Compact, Days, Documents, Matrix, Panel
+from quantlab.contracts.panel import AssetKind, Compact, Days, Documents, Matrix, Panel, Rows
 from quantlab.contracts.tables import Quality, Table, TableError, TableReader
 from quantlab.discovery import load
 from quantlab.errors import ConfigError
@@ -65,15 +65,19 @@ def assemble(
     actions = (
         tables.scan(Table.CORPORATE_ACTION, known)
         .filter(pl.col("asset_id").is_in(assets) & pl.col("ex_date").is_between(days[0].item(), days[-1].item()))
+        .sort("ex_date", pl.col("factor") == 1)  # a payment is in the shares that the split of its own day leaves
         .collect()
     )
     ex_row = np.searchsorted(days, actions["ex_date"].to_numpy().astype("datetime64[D]"))
     _known_in_time(Table.CORPORATE_ACTION, actions, closes[ex_row])
+    until = _next_close(price["close"])
     for t, asset_id, ratio, paid in zip(
         ex_row, *actions.select("asset_id", "factor", "cash").get_columns(), strict=True
     ):
-        factor[t, assets.index(asset_id)] *= ratio
-        cash[t, assets.index(asset_id)] += paid
+        asset = assets.index(asset_id)
+        night = slice(t, until[t, asset] + 1)  # it lasts for as long as there is no price
+        factor[night, asset] *= ratio
+        cash[night, asset] = cash[night, asset] * ratio + paid
     before = _previous(price["close"])
     with np.errstate(divide="ignore", invalid="ignore"):
         overnight = np.log((price["open"] + cash) / (factor * before))
@@ -174,3 +178,9 @@ def _previous(close: Matrix) -> Matrix:
     seen = np.where(np.isfinite(close), np.arange(len(close))[:, None], -1)
     last = np.vstack([np.full((1, close.shape[1]), -1), np.maximum.accumulate(seen)[:-1]])
     return np.where(last >= 0, np.take_along_axis(close, np.maximum(last, 0), 0), np.nan)
+
+
+def _next_close(close: Matrix) -> Rows:
+    """Row of the first close from each session on, that session included; the number of rows where there is none."""
+    seen = np.where(np.isfinite(close), np.arange(len(close))[:, None], len(close))
+    return np.minimum.accumulate(seen[::-1])[::-1]
