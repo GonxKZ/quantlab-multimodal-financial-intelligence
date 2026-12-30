@@ -1,10 +1,15 @@
 """What `pip-audit` says is read with care: a package that it skipped was not audited."""
 
+import json
+import subprocess
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from ci.audit import locked, problems
+import pytest
+
+from ci.audit import locked, main, problems
 from ci.exceptions import Accepted
 
 ROOT = Path(__file__).parents[2]
@@ -39,3 +44,39 @@ def test_a_package_that_was_skipped_is_a_problem() -> None:
 
 def test_an_exception_that_covers_nothing_has_to_go() -> None:
     assert problems(report("thing", "2"), ACCEPTED) == ["CVE-1 of thing is not there any more: remove its exception"]
+
+
+@pytest.mark.parametrize(
+    ("written", "passes"),
+    [
+        (None, False),
+        ("", False),
+        ("{", False),
+        (json.dumps({"dependencies": []}), False),
+        (json.dumps({"dependencies": [{"name": "thing", "version": "1", "vulns": []}]}), True),
+    ],
+    ids=["none", "empty", "broken", "nothing audited", "good"],
+)
+def test_a_report_that_says_nothing_does_not_pass(
+    monkeypatch: pytest.MonkeyPatch, written: str | None, *, passes: bool
+) -> None:
+    def audit(command: Sequence[str], *, check: bool) -> subprocess.CompletedProcess[str]:
+        (answer,) = (word.removeprefix("--output=") for word in command if word.startswith("--output="))
+        if written is not None:
+            Path(answer).write_text(written)
+        return subprocess.CompletedProcess(command, 0)
+
+    def one_package(lock: Path) -> list[str]:
+        return ["thing==1"]
+
+    def none_accepted(file: Path, today: date) -> tuple[Accepted, ...]:
+        return ()
+
+    monkeypatch.setattr("ci.audit.subprocess.run", audit)
+    monkeypatch.setattr("ci.audit.locked", one_package)
+    monkeypatch.setattr("ci.audit.read", none_accepted)
+    try:
+        failed = main() != 0
+    except ValueError:  # it is not JSON, and the command ends with a trace and a 1
+        failed = True
+    assert failed != passes

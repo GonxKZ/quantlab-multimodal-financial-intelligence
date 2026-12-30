@@ -1,8 +1,10 @@
 """Nothing travels inside the image under a licence that nobody read."""
 
+from pathlib import Path
+
 import pytest
 
-from ci.licences import Policy, refused
+from ci.licences import Policy, main, refused
 
 POLICY = Policy(
     python=frozenset({"MIT", "Apache-2.0", "BSD-3-Clause"}),
@@ -40,3 +42,12 @@ def test_a_package_read_by_a_person_is_accepted_only_with_the_text_that_was_read
 def test_a_report_without_licences_is_an_error() -> None:
     with pytest.raises(ValueError, match="no licence"):
         refused({"Results": []}, POLICY)
+
+
+@pytest.mark.parametrize("written", [None, "", "{", '{"Results": []}'], ids=["none", "empty", "broken", "nothing"])
+def test_a_report_that_says_nothing_does_not_pass(tmp_path: Path, written: str | None) -> None:
+    report = tmp_path / "report.json"
+    if written is not None:
+        report.write_text(written)
+    with pytest.raises((OSError, ValueError)):
+        main([str(report)])

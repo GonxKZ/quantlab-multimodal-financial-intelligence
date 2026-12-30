@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # named, it stops at any command of a pipe that fails; GitHub's default only looks at the last one
+
 env:
   UV_VERSION: "0.14.0"
 

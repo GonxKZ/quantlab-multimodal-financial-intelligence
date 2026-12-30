@@ -41,18 +41,20 @@ def problems(report: Mapping[str, Any], accepted: Sequence[Accepted]) -> list[st
 
 
 def main() -> int:
-    accepted = read(FILE, datetime.now(UTC).date())
+    accepted, packages = read(FILE, datetime.now(UTC).date()), locked(Path("uv.lock"))
     with tempfile.TemporaryDirectory() as folder:
         asked, answer = Path(folder, "requirements.txt"), Path(folder, "report.json")
-        asked.write_text("\n".join(locked(Path("uv.lock"))) + "\n", encoding="utf-8")
+        asked.write_text("\n".join(packages) + "\n", encoding="utf-8")
         options = ["--no-deps", "--disable-pip", "--progress-spinner=off", "--format=json"]
         command = [sys.executable, "-m", "pip_audit", *options, f"--requirement={asked}", f"--output={answer}"]
         done = subprocess.run(command, check=False)  # 1 means that it found something, and that is read below
         if done.returncode not in (0, 1) or not answer.exists():
             return done.returncode or 1
         report = json.loads(answer.read_text(encoding="utf-8"))
-    wrong = problems(report, accepted)
-    print(f"{len(report['dependencies'])} packages audited, {len(accepted)} accepted advisories")
+    wrong, audited = problems(report, accepted), len(report["dependencies"])
+    if audited != len(packages):
+        wrong.append(f"the lock has {len(packages)} packages and the report speaks of {audited}")
+    print(f"{audited} packages audited, {len(accepted)} accepted advisories")
     for problem in wrong:
         print(f"error: {problem}", file=sys.stderr)
     return 1 if wrong else 0

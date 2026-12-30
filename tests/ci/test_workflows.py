@@ -35,3 +35,9 @@ def test_every_action_is_pinned_by_its_whole_digest(file: Path) -> None:
 @pytest.mark.parametrize("file", WORKFLOWS, ids=lambda file: file.stem)
 def test_a_workflow_may_only_read_unless_a_job_says_more(file: Path) -> None:
     assert read(file)["permissions"] == {"contents": "read"}
+
+
+@pytest.mark.parametrize("file", WORKFLOWS, ids=lambda file: file.stem)
+def test_a_step_stops_at_any_command_of_a_pipe(file: Path) -> None:
+    """Otherwise a check that cannot read its report hands on nothing, and nothing looks like no problem."""
+    assert read(file)["defaults"]["run"]["shell"] == "bash"
