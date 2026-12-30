@@ -1,163 +1,220 @@
 """Turn a network into a model of the walk-forward. The panel lives on the device; a batch is a list of positions."""
 
 import json
+import math
 from collections.abc import Callable
-from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
-from numpy.typing import NDArray
+from pydantic import JsonValue
 from torch import Tensor, nn
 
 from quantlab.contracts.forecasts import Cleanliness, Forecast
 from quantlab.contracts.models import FitReport, FitWindow, ModelSpec, Runtime, Strict
-from quantlab.contracts.panel import HORIZONS, Panel, Rows, future_variance
+from quantlab.contracts.panel import HORIZONS, Compact, Mask, Matrix, Panel, Rows, future_return, future_variance
 from quantlab.errors import ConfigError
-from quantlab.rolling import smooth
-from quantlab.training._tensors import chunks, load, save, set_seed, set_threads, tensor
-from quantlab.training.interfaces import STEPS, Batch, NetworkSpec, NeuralParams, Sizes, TrainingParams
+from quantlab.training._tensors import load, save, set_seed, set_threads, tensor
+from quantlab.training.heads import Head
+from quantlab.training.inputs import Inputs, Places, Reading, arrange, corrected, hold_out, with_own
+from quantlab.training.interfaces import Network, NetworkSpec, NeuralParams, TrainingParams
+from quantlab.training.losses import LOSSES, mse_log
 
 SMOKE = TrainingParams(context=21, batch=256, epoch_windows=1024, epochs=2)  # what the contract tests can afford
-
-
-class Scaling(Strict):
-    mean: tuple[float, ...]
-    deviation: tuple[float, ...]
-
-
-def daily_path(variance: NDArray[np.floating]) -> NDArray[np.float32]:
-    """[..., 21] log of the daily variance inside a forecast over 1, 5 and 21 sessions, [..., 3].
-
-    It is constant between two horizons, and its sums give the three numbers back. Models that predict each horizon on
-    their own can contradict themselves and leave nothing for the days in between: those days get at least a tenth of
-    the average day, and the sums then come out larger.
-    """
-    edges = np.concatenate([np.zeros_like(variance[..., :1]), variance], -1)
-    lengths = np.array([later - earlier for earlier, later in pairwise((0, *HORIZONS))], np.int64)
-    least = 0.1 * variance / np.asarray(HORIZONS)
-    daily = np.maximum(np.diff(edges, axis=-1) / lengths, least)
-    with np.errstate(divide="ignore"):
-        return np.repeat(np.log(daily), lengths, -1).astype(np.float32)
+MOMENTUM = 0.9  # of plain gradient descent; AdamW keeps its own averages
 
 
 class NeuralForecaster[P: Strict]:
+    reading: Reading  # these three exist after `fit` or `read`: the panel says how many numbers there are to read
+    network: Network
+    head: Head
+
     def __init__(self, spec: NetworkSpec[P], params: NeuralParams[P], runtime: Runtime) -> None:
         self.spec, self.params, self.device = spec, params, torch.device(runtime.device)
-        self.scaling = Scaling(mean=(), deviation=())
+        self.loss = LOSSES[params.training.loss]
+        self.sections = spec.sampling == "sections"
+        self.ends = tensor(np.asarray(HORIZONS) - 1, self.device)
         set_threads(runtime.threads)
-        self.network = spec.build(params.network, self._sizes())
 
-    def _sizes(self) -> Sizes:
-        return Sizes(length=self.params.training.context, channels=3, calendar=1)
+    def build(self, reading: Reading) -> None:
+        """A network and its head for these inputs, with the weights that the seed gives."""
+        sizes = reading.sizes(self.params.training.context)
+        self.reading = reading
+        self.network = self.spec.build(self.params.network, sizes).to(self.device)
+        self.head = self.loss.head(self.network.width).to(self.device)
 
-    def _channels(self, panel: Panel) -> tuple[NDArray[np.float32], NDArray[np.float32]]:
-        """Channels [T, N, C] without scale, and the log of the average variance that the network corrects."""
-        level = np.log(np.maximum(smooth(panel.variance, 0.94), 1e-10))
-        surprise = np.log(np.maximum(panel.variance, 1e-10)) - level
-        standard = panel.returns / np.exp(level / 2)
-        channels = np.stack([level, np.clip(surprise, -8, 8), np.clip(standard, -8, 8)], -1)
-        return channels.astype(np.float32), level.astype(np.float32)
+    @property
+    def parts(self) -> nn.ModuleDict:
+        return nn.ModuleDict({"network": self.network, "head": self.head})
 
     def fit(self, panel: Panel, window: FitWindow, horizons: tuple[int, ...], seed: int) -> FitReport:
         set_seed(seed)
-        training = self.params.training
-        raw, level = self._channels(panel)
-        members = panel.members
+        training, panel = self.params.training, with_own(panel)
+        self.build(Reading.of(panel, window, self.params))
+        path, outcome = corrected(panel, self.params.offset), self._outcome(panel, window)
         # who is not in the universe on a day teaches nothing that day, and neither does a gap
-        past = raw[window.first : window.last + 1][members[window.first : window.last + 1]]
-        self.scaling = Scaling(
-            mean=tuple(np.nanmean(past, 0, dtype=np.float64).tolist()),
-            deviation=tuple((np.nanstd(past, 0, dtype=np.float64) + 1e-6).tolist()),
+        there = np.isfinite(path).all(-1) & panel.members
+        there[: window.first + training.context] = there[window.last + 1 :] = False
+        known = np.isfinite(outcome).all(-1) & there
+        taught, judged = (known, None) if training.patience is None else hold_out(known)
+        inputs = self.reading.load(panel, path, training.context, self.device)
+        truth = tensor(np.nan_to_num(outcome).astype(np.float32), self.device)
+        details, curves = self._learn(
+            inputs, truth, self._places(there, taught), None if judged is None else self._places(there, judged)
         )
-        targets = np.stack([future_variance(panel, h).value for h in HORIZONS], -1)
-        path = self._offsets(panel, level)
-        known = np.isfinite(targets).all(-1) & np.isfinite(path).all(-1) & members
-        known[: window.first + training.context] = False
-        rows, columns = np.nonzero(known)
-        data, offsets = self._load(raw), tensor(path, self.device)
-        truth = tensor(targets.astype(np.float32), self.device)
-        where = tensor(np.stack([rows, columns], 1), self.device)
-        self.network = self.spec.build(self.params.network, self._sizes()).to(self.device)
-        optimizer = torch.optim.AdamW(
-            self.network.parameters(), training.learning_rate, weight_decay=training.weight_decay
-        )
-        steps = max(training.epochs * -(-min(training.epoch_windows, len(rows)) // training.batch), 1)
-        schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: training.pace((step + 1) / steps))
-        curve: list[float] = []
-        for _ in range(training.epochs):
-            self.network.train()
-            total = torch.zeros((), device=self.device)
-            drawn = torch.randperm(len(where), device=self.device)[: training.epoch_windows]
-            parts = chunks(where[drawn], training.batch)
-            for pairs in parts:
-                log_h = self._outlook(data, offsets, pairs)
-                loss = (log_h + truth[pairs[:, 0], pairs[:, 1]] * torch.exp(-log_h)).mean()
-                optimizer.zero_grad(set_to_none=True)
-                loss.backward()  # pyright: ignore[reportUnknownMemberType]
-                if training.clip is not None:
-                    nn.utils.clip_grad_norm_(self.network.parameters(), training.clip)
-                optimizer.step()  # pyright: ignore[reportUnknownMemberType]
-                schedule.step()
-                total += loss.detach()
-            curve.append(float(total) / len(parts))
-        size = sum(p.numel() for p in self.network.parameters())
         return FitReport(
-            parameters=size,
-            details={"windows": len(rows), "steps": steps},
-            curves={"loss": tuple(curve)},
+            parameters=sum(weights.numel() for weights in self.parts.parameters()),
+            details={"windows": int(taught.sum()), **details},
+            curves=curves,
             precision="float32",
             deterministic=self.device.type == "cpu",
         )
 
-    def _offsets(self, panel: Panel, level: NDArray[np.float32]) -> NDArray[np.float32]:
-        """[T, N, 1 or 21] what the network corrects: its own average, or what another model said at each close."""
-        if self.params.offset == "ewma":
-            return level[..., None]
-        names = [f"forecast.{self.params.offset}.variance_{h}" for h in HORIZONS]
-        return daily_path(np.stack([panel.features[name] for name in names], -1))
+    def _outcome(self, panel: Panel, window: FitWindow) -> Matrix:
+        """[T, N, H] what the loss compares with. A variance can be zero, and its logarithm needs a floor."""
+        if self.loss.seen == "return":
+            return np.stack([future_return(panel, h).value for h in HORIZONS], -1)
+        outcome = np.stack([future_variance(panel, h).value for h in HORIZONS], -1)
+        if self.loss.seen == "variance":
+            return outcome
+        inside = slice(window.first, window.last + 1)
+        past = panel.variance[inside][panel.members[inside] & (panel.variance[inside] > 0)]
+        floor = np.quantile(past, 0.01) if len(past) else 1e-10
+        return np.log(np.maximum(outcome, floor * np.asarray(HORIZONS)))
 
-    def _load(self, raw: NDArray[np.float32]) -> Tensor:
-        scaled = (raw - np.asarray(self.scaling.mean)) / np.asarray(self.scaling.deviation)
-        return tensor(np.nan_to_num(scaled).astype(np.float32), self.device)  # a gap reads as an average day
+    def _places(self, there: Mask, known: Mask) -> Places:
+        """The pairs with an outcome, or whoever was there in the origins that have some."""
+        asked = there & known.any(1, keepdims=True) if self.sections else known
+        return Places.at(*arrange(asked, sections=self.sections), asked, known, self.device)
 
-    def _outlook(self, data: Tensor, offsets: Tensor, pairs: Tensor) -> Tensor:
-        """Log variance over each horizon, [B, 3], from the path of daily variances."""
-        back = torch.arange(self.params.training.context - 1, -1, -1, device=self.device)
-        history = data[pairs[:, :1] - back, pairs[:, 1:]]
-        offset = offsets[pairs[:, 0], pairs[:, 1]].expand(-1, STEPS)
-        ahead = torch.zeros(len(pairs), STEPS, 1, device=self.device)
-        present = torch.ones(len(pairs), dtype=torch.bool, device=self.device)
-        path, _ = self.network(Batch(history=history, present=present, offset=offset, calendar=ahead))
-        total = torch.logcumsumexp(path + offset, dim=1)
-        return total[:, [h - 1 for h in HORIZONS]]
+    def _learn(
+        self, inputs: Inputs, truth: Tensor, taught: Places, judged: Places | None
+    ) -> tuple[dict[str, JsonValue], dict[str, tuple[float, ...]]]:
+        """Train, and keep the weights of the last epoch or, with `patience`, the ones that did best with `judged`."""
+        training, parts = self.params.training, self.parts
+        weights = list(parts.parameters())
+        drawn = min(taught.size(training.epoch_windows), len(taught.rows))
+        per_epoch = -(-drawn // taught.size(training.batch))
+        total = max(training.epochs * per_epoch, 1)
+        optimizer = _optimizer(training, weights)
+        schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: training.pace((step + 1) / total))
+        curves: dict[str, list[float]] = {"loss": [], "gradient": []}
+        if judged is not None:
+            judged = judged.spread(training.epoch_windows)
+            curves["held_out"] = [self._average(inputs, truth, judged, self.loss.score)[0]]
+        kept, chosen, diverged = _copy(parts), 0, False
+        for epoch in range(1, training.epochs + 1 if drawn else 1):
+            parts.train()
+            done = list[Tensor]()
+            for part in taught.take(torch.randperm(len(taught.rows), device=self.device)[:drawn]).split(training.batch):
+                loss = self._mean(self._score(inputs, truth, part, self.loss.score), part)
+                optimizer.zero_grad(set_to_none=True)
+                loss.backward()  # pyright: ignore[reportUnknownMemberType]
+                done += [loss.detach(), nn.utils.clip_grad_norm_(weights, training.clip or math.inf)]
+                optimizer.step()  # pyright: ignore[reportUnknownMemberType]
+                schedule.step()
+            seen: list[float] = torch.stack(done).tolist()
+            curves["loss"].append(sum(seen[::2]) / per_epoch)
+            curves["gradient"] += seen[1::2]
+            diverged = not all(map(math.isfinite, seen))
+            if diverged:  # the weights are lost, and the ones of the epoch before are still good
+                break
+            if judged is not None:
+                best = min(curves["held_out"])
+                curves["held_out"].append(self._average(inputs, truth, judged, self.loss.score)[0])
+                if not curves["held_out"][-1] < best:
+                    if epoch - chosen >= (training.patience or 1):
+                        break
+                    continue
+            kept, chosen = _copy(parts), epoch
+        parts.load_state_dict(kept)
+        if self.loss.seen == "log" and chosen:
+            errors = self._average(inputs, truth, taught.spread(training.epoch_windows), mse_log)
+            self.head.half.copy_(torch.tensor(errors[1:]) / 2)
+        details: dict[str, JsonValue] = {"steps": len(curves["gradient"]), "epoch": chosen, "diverged": diverged}
+        return details, {name: tuple(values) for name, values in curves.items()}
+
+    def _outlook(self, inputs: Inputs, at: Places) -> tuple[Tensor, Tensor, Tensor]:
+        """State [B, width], log variance over each horizon [B, H] and the daily path that was corrected [B, 21]."""
+        batch = inputs.batch(at, sections=self.sections)
+        path, state = self.network(batch)
+        return state, torch.logcumsumexp(path + batch.offset, dim=1)[:, self.ends], batch.offset
+
+    def _score(self, inputs: Inputs, truth: Tensor, at: Places, score: Callable[..., Tensor]) -> Tensor:
+        """[S, W, H] the loss of each pair and horizon."""
+        state, log_variance, offset = self._outlook(inputs, at)
+        seen = truth[at.rows[:, None], at.columns].flatten(0, 1)
+        if self.loss.seen == "return":
+            # in units of the volatility that the network corrects: a calm company and a session weigh as much as a
+            # nervous one and a month
+            usual = torch.logcumsumexp(offset, dim=1)[:, self.ends]
+            seen, log_variance = seen * torch.exp(-usual / 2), log_variance - usual
+        return score(seen, **self.head(state, log_variance)).view(*at.columns.shape, -1)
+
+    def _mean(self, scores: Tensor, at: Places) -> Tensor:
+        """Over the pairs with an outcome. Who only accompanies them in a section has none."""
+        return (scores.mean(-1) * at.known).sum() / at.known.sum() if self.sections else scores.mean()
+
+    @torch.no_grad()
+    def _average(
+        self, inputs: Inputs, truth: Tensor, places: Places, score: Callable[..., Tensor]
+    ) -> tuple[float, ...]:
+        """Mean of a score over all these places, and over each horizon."""
+        self.parts.eval()
+        total = torch.zeros(len(HORIZONS), device=self.device)
+        for part in places.split(self.params.training.batch):
+            total += (self._score(inputs, truth, part, score) * part.known[..., None]).sum((0, 1))
+        each: list[float] = (total / places.known.sum()).tolist()
+        return sum(each) / len(each), *each
 
     @torch.inference_mode()
     def predict(self, panel: Panel, origins: Rows) -> Forecast:
-        self.network.eval()
-        raw, level = self._channels(panel)
-        path = self._offsets(panel, level)
-        data, offsets = self._load(raw), tensor(path, self.device)
-        out = np.full((len(origins), len(panel.assets), len(HORIZONS)), np.nan, np.float32)
-        ready = np.isfinite(path[origins]).all(-1) & (origins[:, None] + 1 >= self.params.training.context)
-        o, n = np.nonzero(ready)
-        pairs = tensor(np.stack([origins[o], n], 1), self.device)
-        log_h = torch.cat([self._outlook(data, offsets, part) for part in chunks(pairs, self.params.training.batch)])
-        out[o, n] = torch.exp(log_h).float().cpu().numpy()
+        self.parts.eval()
+        context, panel = self.params.training.context, with_own(panel)
+        path = corrected(panel, self.params.offset)
+        asked = np.zeros_like(panel.members)
+        asked[origins] = np.isfinite(path[origins]).all(-1) & (origins[:, None] + 1 >= context)
+        rows, columns = arrange(asked, sections=self.sections)
+        told = list[dict[str, Any]]()
+        if len(rows):
+            inputs = self.reading.load(panel, path, context, self.device)
+            places = Places.at(rows, columns, asked & panel.members, asked, self.device)
+            for part in places.split(self.params.training.batch):
+                state, log_variance, _ = self._outlook(inputs, part)
+                told.append(self.head.fields(self.head(state, log_variance)))
+        real = asked[rows[:, None], columns]  # the rest fills a section up
+        o, n = np.broadcast_to(np.searchsorted(origins, rows)[:, None], columns.shape)[real], columns[real]
+        fields = dict[str, Compact]()
+        for name, shape in self.head.shapes.items():
+            values = fields[name] = np.full((*asked[origins].shape, len(HORIZONS), *shape), np.nan, np.float32)
+            if told:
+                values[o, n] = np.concatenate([part[name] for part in told])[real.reshape(-1)]
         clean = np.full(len(origins), Cleanliness.BUILT.value)
-        return Forecast(origins=origins, horizons=HORIZONS, cleanliness=clean, variance=out)
+        return Forecast(origins=origins, horizons=HORIZONS, cleanliness=clean, **fields)
 
     def save(self, folder: Path) -> None:
-        save(self.network.state_dict(), folder / "model.safetensors")
-        stored = {"params": self.params.model_dump(mode="json"), "scaling": self.scaling.model_dump()}
+        save(self.parts.state_dict(), folder / "model.safetensors")
+        stored = {"params": self.params.model_dump(mode="json"), "reading": self.reading.model_dump(mode="json")}
         (folder / "model.json").write_text(json.dumps(stored))
 
 
-def _without_effect[P: Strict](params: NeuralParams[P]) -> list[str]:
-    """What somebody asks for and nothing here reads. The record of a run would say that it was done."""
-    given, usual = params.training, TrainingParams()
-    ignored = [name for name in ("patience", "optimizer", "loss") if getattr(given, name) != getattr(usual, name)]
-    return ignored + [name for name in ("channels", "slow", "texts") if getattr(params, name)]
+def _optimizer(training: TrainingParams, weights: list[nn.Parameter]) -> torch.optim.Optimizer:
+    rate, decay = training.learning_rate, training.weight_decay
+    if training.optimizer == "sgd":
+        return torch.optim.SGD(weights, rate, momentum=MOMENTUM, weight_decay=decay)
+    # one operation for all the weights instead of a dozen: on a card, launching them is what takes the time
+    return torch.optim.AdamW(weights, rate, weight_decay=decay, fused=weights[0].is_cuda)
+
+
+def _copy(parts: nn.Module) -> dict[str, Tensor]:
+    return {name: values.clone() for name, values in parts.state_dict().items()}
+
+
+def _unread[P: Strict](spec: NetworkSpec[P], params: NeuralParams[P]) -> list[str]:
+    """What somebody asks for and this network does not look at. The record of a run would say that it did."""
+    asked = {"channels": params.channels, "slow": params.slow, "texts": params.texts}
+    return [name for name, value in asked.items() if value and name not in spec.reads]
 
 
 def network_model[P: Strict](spec: NetworkSpec[P]) -> ModelSpec[NeuralParams[P]]:
@@ -165,16 +222,15 @@ def network_model[P: Strict](spec: NetworkSpec[P]) -> ModelSpec[NeuralParams[P]]
     params = NeuralParams[spec.params]
 
     def create(values: NeuralParams[P], runtime: Runtime) -> NeuralForecaster[P]:
-        if ignored := _without_effect(values):
-            raise ConfigError(f"the training loop does not follow these settings yet: {', '.join(ignored)}")
+        if unread := _unread(spec, values):
+            raise ConfigError(f"{spec.card.name} does not read these settings: {', '.join(unread)}")
         return NeuralForecaster(spec, values, runtime)
 
     def read(folder: Path, runtime: Runtime) -> NeuralForecaster[P]:
         stored = json.loads((folder / "model.json").read_text())
         model = create(params.model_validate(stored["params"]), runtime)
-        model.scaling = Scaling.model_validate(stored["scaling"])
-        model.network.load_state_dict(load(folder / "model.safetensors"))
-        model.network.to(model.device)
+        model.build(Reading.model_validate(stored["reading"]))
+        model.parts.load_state_dict(load(folder / "model.safetensors"))
         return model
 
     creator: Callable[[NeuralParams[P], Runtime], NeuralForecaster[P]] = create
