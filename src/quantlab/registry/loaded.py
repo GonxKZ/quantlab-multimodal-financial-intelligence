@@ -52,7 +52,7 @@ class Loaded:
             postprocess.get(step.name).build(step.params)  # one that is missing is an error now, not in a request
 
     def forecast(self, last: date) -> tuple[Panel, Forecast]:
-        """What the method says at every close up to `last`, and the panel of that day that it reads.
+        """What the method says at every close up to `last`, and the panel of that day with all that its parts read.
 
         The panel ends at `last`, so no answer can come from later data.
         """
@@ -61,13 +61,14 @@ class Loaded:
             raise SealedPeriodError(f"origins from {sealed} on wait for a plan that nobody has opened")
         if last < begins:
             raise UnknownOriginError(f"{self.card.name} {self.card.version} says nothing before {begins}")
-        plain, _, said = self._everything(last)
+        plain, panels, said = self._everything(last)
 
         def seeds_of(name: str) -> list[Forecast]:
             first = np.searchsorted(plain.sessions, np.datetime64(self._first(self.card.parts[name])))
             return [rows(said[name], int(first), len(plain.sessions) - 1)]
 
-        return plain, combine(self.card.method, plain, seeds_of)
+        read = {name: values for panel in panels.values() for name, values in panel.features.items()}
+        return replace(plain, features=read), combine(self.card.method, plain, seeds_of)
 
     def changed(self) -> tuple[str, ...]:
         """The experiments whose models do not say again what their runs left written, together or one at a time.

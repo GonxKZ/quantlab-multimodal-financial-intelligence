@@ -9,23 +9,42 @@ import polars as pl
 from quantlab import sessions
 from quantlab.contracts.models import Strict
 from quantlab.contracts.tables import TABLES, Quality, Table, TableReader
+from quantlab.errors import ConfigError
 from quantlab.monitoring.rules import Arrival
 
 PRICES: Final = ("open", "high", "low", "close")
 ROUNDING: Final = 1e-6  # relative: a close that is the highest price of its day may differ in the last decimal
 
 
+type Kind = Literal["late", "missing", "schema", "repeated", "empty", "impossible", "thin"]
+
+
 class Fault(Strict):
-    kind: Literal["late", "missing", "schema", "repeated", "empty", "impossible", "thin"]
+    kind: Kind
     detail: str
+
+
+def holder(tables: TableReader, symbol: str, day: date) -> str | None:
+    """Identifier of the asset that had this symbol on that day: a company may use later the one of another."""
+    _, closes = sessions.between(day, day)
+    if not len(closes):
+        return None
+    names = tables.scan(Table.ASSET_SYMBOL, sessions.instant(closes[0])).filter(
+        (pl.col("symbol") == symbol) & (pl.col("valid_to").is_null() | (pl.col("valid_to") >= day))
+    )
+    found = names.sort("valid_from").collect()["asset_id"].to_list()
+    return found[-1] if found else None
 
 
 def faults(tables: TableReader, market: str, origin: date, rules: Arrival) -> tuple[Fault, ...]:
     """What is wrong in the prices of the last sessions, as they were known at the close of `origin`.
 
-    `market` is the identifier of the fund that trades every day: a session without it is a session that is missing.
+    `market` is the symbol of the fund that trades every day: a session without it is a session that is missing.
     """
     days, closes = sessions.between(sessions.FIRST, origin)
+    fund = holder(tables, market, days[-1].item())
+    if fund is None:
+        raise ConfigError(f"no asset is called '{market}'")
     expected: list[date] = days[-rules.sessions :].tolist()
     table = tables.scan(Table.DAILY_BAR, sessions.instant(closes[-1]))
     given, wanted = dict(table.collect_schema()), TABLES[Table.DAILY_BAR].schema()
@@ -33,7 +52,7 @@ def faults(tables: TableReader, market: str, origin: date, rules: Arrival) -> tu
         names = sorted({name for name, _ in given.items() ^ wanted.items()})
         return (Fault(kind="schema", detail=f"the table of prices has changed: look at {', '.join(names)}"),)
     bars = table.filter(pl.col("session").is_between(expected[0], origin)).collect()
-    of_market = bars.filter(pl.col("asset_id") == market)
+    of_market = bars.filter(pl.col("asset_id") == fund)
     there = set(of_market["session"].to_list())
     found: list[Fault] = []
     if origin not in there:
@@ -48,11 +67,12 @@ def faults(tables: TableReader, market: str, origin: date, rules: Arrival) -> tu
     )
     unmarked = (pl.col("quality") & int(Quality.RANGE_INVALID)) == 0
     impossible = pl.any_horizontal(pl.col(*PRICES) <= 0) | (pl.col("volume") < 0) | (crossed & unmarked)
-    for kind, rule, said in (
+    exact: tuple[tuple[Kind, pl.Expr, str], ...] = (
         ("repeated", pl.struct("asset_id", "session").is_duplicated(), "there are repeated prices"),
         ("empty", empty, "there are empty prices or volumes"),
         ("impossible", impossible & ~empty, "there are prices or volumes that cannot be"),
-    ):
+    )
+    for kind, rule, said in exact:
         if broken := bars.filter(rule)["session"].unique().sort().to_list():
             found.append(Fault(kind=kind, detail=f"{said} in {_listed(broken)}"))
     marks = of_market.filter(pl.col("session") == origin)["quality"].to_list()
