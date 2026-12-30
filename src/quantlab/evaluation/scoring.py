@@ -9,7 +9,7 @@ and because of whom.
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 import polars as pl
@@ -260,7 +260,7 @@ class Scores:
 
 
 type Said = Mapping[str, tuple[Spoken, ...]]  # method -> what it said of the ground, by horizon
-type Line = dict[str, object]
+type Line = dict[str, Any]
 
 
 def score(ground: Ground, said: Said, reference: str) -> Scores:
@@ -290,8 +290,8 @@ def means(ground: Ground, spoken: tuple[Spoken, ...], reference: str, said: Said
                 if rows is not None and np.isfinite(getattr(spoken[k], quantity.needs)).any():
                     metrics = quantity.losses(spoken[k], truth, said[reference][k])
                     lines += [
-                        {"horizon": truth.horizon, "metric": metric, "value": _mean(ground.daily(metrics[metric], rows))}
-                        for metric in metrics
+                        {"horizon": truth.horizon, "metric": metric, "value": _mean(ground.daily(values, rows))}
+                        for metric, values in metrics.items()
                         if metric in GROUPED
                     ]
     return lines
@@ -371,7 +371,7 @@ class _Books:
         for t in _largest(by_date):
             self.lines["worst"].append(line | {"session": self._day(t), "symbol": None, "value": float(by_date[t])})
         for r in _largest(np.where(rows, values, np.nan)):
-            symbol = self.ground.symbols[self.ground.column[r]]
+            symbol = self.ground.symbols[int(self.ground.column[r])]
             points = {"session": self._day(int(self.ground.date[r])), "symbol": symbol, "value": float(values[r])}
             self.lines["worst"].append(line | points)
 
@@ -408,8 +408,8 @@ class _Books:
         ]
         if not p:
             return {"assets": 0}
-        shares = np.mean(np.asarray(p) < 0.05, axis=0).tolist()
-        return {"assets": len(enough)} | dict(zip(("kupiec", "christoffersen", "dynamic_quantile"), shares, strict=True))
+        kupiec, christoffersen, dynamic = np.mean(np.asarray(p) < 0.05, axis=0).tolist()
+        return {"assets": len(p), "kupiec": kupiec, "christoffersen": christoffersen, "dynamic_quantile": dynamic}
 
     def _distribution(self, line: Line, truth: Truth, quantiles: Matrix, rows: Mask) -> None:
         r = truth.returns
@@ -468,4 +468,5 @@ class _Books:
 def _largest(values: Matrix) -> list[int]:
     """Places of the highest ones, from the first, without the ones that are not numbers."""
     known = np.flatnonzero(np.isfinite(values))
-    return known[np.argsort(-values[known], kind="stable")[:WORST]].tolist()
+    places: list[int] = known[np.argsort(-values[known], kind="stable")[:WORST]].tolist()
+    return places

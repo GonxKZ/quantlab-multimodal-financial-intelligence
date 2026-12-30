@@ -122,8 +122,9 @@ def test_the_corrections_repeat_the_example_of_harvey_liu_and_zhu() -> None:
 
 def test_the_corrections_are_the_ones_of_statsmodels() -> None:
     p = np.random.default_rng(6).uniform(size=25) ** 3
-    np.testing.assert_allclose(comparison.holm(p), corrections.multipletests(p, method="holm")[1], rtol=1e-12)
-    np.testing.assert_allclose(comparison.benjamini_yekutieli(p), corrections.multipletests(p, method="fdr_by")[1], rtol=1e-12)
+    by_holm, by_yekutieli = (corrections.multipletests(p, method=method)[1] for method in ("holm", "fdr_by"))
+    np.testing.assert_allclose(comparison.holm(p), by_holm, rtol=1e-12)
+    np.testing.assert_allclose(comparison.benjamini_yekutieli(p), by_yekutieli, rtol=1e-12)
     assert comparison.holm(np.empty(0)).size == comparison.benjamini_yekutieli(np.empty(0)).size == 0
 
 
@@ -143,11 +144,12 @@ def test_the_coefficient_of_the_state_is_the_one_of_a_regression() -> None:
     state = switching(1, 800, rng)[0]
     d = -0.2 * state + rng.normal(size=800)
     found = comparison.on_state(d, state)
-    assert found.mean == pytest.approx(np.polyfit(state, d, 1)[0], rel=1e-10)
+    slope: float = np.polyfit(state, d, 1)[0]
+    assert found.mean == pytest.approx(slope, rel=1e-10)
     # its error is the one of the mean of (state - mean) * residual, over the variance of the state
     centred = state - state.mean()
     residual = d - d.mean() - found.mean * centred
-    by_hand = coroneo_iacone(centred * residual).noise / np.mean(centred**2)
+    by_hand: float = coroneo_iacone(centred * residual).noise / np.mean(centred**2)
     assert found.noise == pytest.approx(by_hand, rel=1e-10)
     assert found.degrees == 2 * comparison.ordinates(800)
 

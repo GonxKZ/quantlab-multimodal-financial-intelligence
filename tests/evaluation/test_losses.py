@@ -47,7 +47,7 @@ def test_the_quantile_loss_is_the_one_of_scoringrules() -> None:
 
 
 def test_the_grid_moves_the_crps_and_the_trapezoids_correct_most_of_it(outcomes: Matrix) -> None:
-    exact = float(np.mean(sr.crps_t(outcomes, DEGREES, 0.0, UNIT)))
+    exact: float = sr.crps_t(outcomes, DEGREES, 0.0, UNIT).mean()
     deciles = np.tile(UNIT * stats.t.ppf(DECILES, DEGREES), (POINTS, 1))
     fifteen = np.tile(UNIT * stats.t.ppf(LEVELS, DEGREES), (POINTS, 1))
     assert losses.quantile_loss(outcomes, deciles, DECILES).mean() / exact == pytest.approx(1.08937, abs=2e-5)
@@ -110,5 +110,5 @@ def test_the_brier_score_is_the_one_of_scoringrules() -> None:
 
 def test_a_volatility_is_told_in_percent_a_year() -> None:
     """One per cent a day is sqrt(252) per cent a year, whatever the horizon."""
-    variance = np.asarray([1, 5, 21]) * 1e-4
-    np.testing.assert_allclose(losses.annual_volatility(variance, np.asarray([1, 5, 21], np.int64)), np.sqrt(252), rtol=1e-12)
+    horizons = np.asarray([1, 5, 21], np.int64)
+    np.testing.assert_allclose(losses.annual_volatility(1e-4 * horizons, horizons), np.sqrt(252), rtol=1e-12)

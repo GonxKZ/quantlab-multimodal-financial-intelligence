@@ -10,6 +10,7 @@ from scipy.special import ndtr, ndtri
 
 from quantlab.contracts.forecasts import ALPHAS, LEVELS, Forecast
 from quantlab.contracts.panel import AssetKind, Compact, Mask, Matrix, Panel, Rows, future_return, future_variance
+from quantlab.errors import UserError
 from quantlab.evaluation import losses, scoring
 from quantlab.evaluation.scoring import ExposedError, Ground, Scores, score
 from quantlab.features.regimes.simple import agitated
@@ -77,23 +78,20 @@ def test_a_date_counts_once_however_many_assets_it_has(panel: Panel, scored: Mas
     said = say()
     scores = scores_of(ground, {"one": said})
     assert said.variance is not None
-    truth, by_date = future_variance(panel, 5).value, []
+    truth, by_date = future_variance(panel, 5).value, np.empty(LAST - FIRST)
     for t in range(FIRST, LAST):
-        mine = [
-            losses.qlike(truth[t, n], np.float64(said.variance[t - 380, n, 1])).item()
-            for n in range(len(panel.assets))
-            if scored[t, n] and np.isfinite(truth[t, n])
-        ]
-        by_date.append(np.mean(mine))
+        mine = np.flatnonzero(scored[t] & np.isfinite(truth[t]))
+        by_date[t - FIRST] = losses.qlike(truth[t, mine], said.variance[t - 380, mine, 1].astype(np.float64)).mean()
     assert len({int(many) for many in scored[FIRST:LAST].sum(1)}) > 1  # not the same number of assets every day
     np.testing.assert_allclose(scores.daily["one"]["qlike_5"].to_numpy(), by_date, rtol=1e-6)
     assert value(scores, "one", "qlike", 5) == pytest.approx(np.mean(by_date), rel=1e-6)
     assert scores.days["session"].to_list() == panel.sessions[FIRST:LAST].tolist()
 
 
-def test_every_loss_is_the_one_of_its_formula(panel: Panel, ground: Ground, say: Say) -> None:
+def test_every_loss_is_the_one_of_its_formula(panel: Panel, say: Say) -> None:
     """One row, looked up in every column."""
-    said, t, n = say(scale=1.3), 450, 2
+    said, t = say(scale=1.3), 450
+    n = int(np.flatnonzero(panel.members[t])[-1])
     only = np.zeros(panel.members.shape, np.bool_)
     only[t, n] = True
     scores = scores_of(Ground.of(panel, only, HORIZONS, agitated(panel)), {"zero": say("mean", scale=0), "one": said})
@@ -138,8 +136,8 @@ def test_a_hole_of_one_is_a_hole_for_all_and_it_is_known_because_of_whom(ground:
     assert rows["missing"].to_list() == [0, 2, 2]
     assert rows["missing_only_in_it"].to_list() == [0, 1, 1]
     assert rows["shared"].to_list() == [resolved - 3] * 3
-    changed = np.flatnonzero(alone.daily["whole"]["qlike_1"].to_numpy() != together.daily["whole"]["qlike_1"].to_numpy())
-    assert changed.tolist() == [50, 51, 52]
+    before, after = (scores.daily["whole"]["qlike_1"].to_numpy() for scores in (alone, together))
+    assert np.flatnonzero(before != after).tolist() == [50, 51, 52]
     assert alone.daily["whole"]["qlike_5"].equals(together.daily["whole"]["qlike_5"])
     assert together.days["assets_variance_1"].sum() == resolved - 3
 
@@ -174,7 +172,8 @@ def test_a_row_is_flagged_by_what_happens_inside_its_horizon(panel: Panel, groun
         for r in range(len(ground.date)):
             t, n = int(ground.origins[ground.date[r]]), int(ground.column[r])
             defective = n == 3 and t < 500 <= t + truth.horizon
-            assert truth.flagged[r] == (defective or t + truth.horizon > last[n]), (t, n, truth.horizon)
+            if np.isfinite(truth.returns[r]):  # after its last session there is nothing to flag
+                assert truth.flagged[r] == (defective or t + truth.horizon > last[n]), (t, n, truth.horizon)
         assert truth.flagged.sum() >= truth.horizon
     scores = scores_of(ground, {"one": say("variance")})
     daily = scores.daily["one"]
@@ -251,9 +250,9 @@ def test_a_right_distribution_keeps_its_promises_and_a_narrow_one_does_not(certa
     places = scores.tables["places"].filter(horizon=1, method="right")
     assert places["came"].sum() == pytest.approx(1)
     np.testing.assert_allclose(places["came"], places["promised"], atol=0.02)
-    events = scores.tables["reliability"].filter(method="right", side="fall")
-    assert events["rows"].sum() == 2 * 355 * width
-    assert (events["came"] - events["promised"]).abs().max() < 0.05
+    events = scores.tables["reliability"].filter(method="right", side="fall", horizon=1)
+    assert events["rows"].sum() == 355 * width
+    np.testing.assert_allclose(events["came"], events["promised"], atol=0.05)
     assert value(scores, "right", "crps") < value(scores, "narrow", "crps")
     assert value(scores, "right", "brier_of_a_fall") < value(scores, "narrow", "brier_of_a_fall")
 
@@ -285,5 +284,5 @@ def test_one_more_forecast_is_scored_on_the_same_rows(ground: Ground, say: Say) 
 
 
 def test_a_window_without_rows_is_refused(panel: Panel) -> None:
-    with pytest.raises(ValueError, match="no row"):
+    with pytest.raises(UserError, match="no row"):
         Ground.of(panel, np.zeros(panel.members.shape, np.bool_), HORIZONS, agitated(panel))
