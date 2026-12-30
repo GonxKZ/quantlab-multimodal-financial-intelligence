@@ -1,0 +1,80 @@
+# What the portfolio simulator takes for granted. Nothing here is measured by this project: docs/metodo/cartera.md tells
+# how each number was read and what nobody can know. In a list, the first one decides and the others go always beside it.
+
+capital = 10_000_000 # dollars
+
+# Basis points of each order: what institutions paid in the United States in the last quarter of 2018, according to ITG.
+# https://marketsmedia.com/equity-trading-costs-rise-to-three-year-high
+commission_bp = 1.7
+
+# Share of the dollars that the asset trades in a usual session. It is the usual limit of Zipline.
+# https://zipline.ml4trading.io/api-reference.html
+largest_order = 0.025
+
+# Basis points per year of what is held short: the loans of a large bank from April 2000 to September 2001, by value.
+# https://www.johnhcochrane.com/s/davolio_borrowing_stock_JF.pdf
+loan_bp = 25
+
+# Deviations of a session that the price moves with an order as large as a whole session. Two studies, six times apart:
+# https://arxiv.org/html/2411.13965v3 and https://www.cis.upenn.edu/~mkearns/finread/costestim.pdf
+impact = [0.9, 0.0, 0.15]
+
+spread = [1.0, 0.5, 2.0] # times the spread of the groups below
+
+# Share of its last price that the owner of a bankrupt company loses.
+# https://ideas.repec.org/a/bla/jfinan/v54y1999i6p2361-2379.html
+bankrupt = [0.55, 1.0]
+unexplained = [0.0, 0.55] # the same for a company that stops trading and no notice says why
+
+[rules]
+every = 5 # sessions between two decisions, the same for every portfolio
+horizon = 5 # sessions of the forecast that they follow
+volatility = 0.10 # per year, that the exposure to the market pursues
+most = 1.0 # exposure to the market: nobody borrows to buy
+
+# Basis points between bid and ask. An asset belongs to the group with the largest `traded` that it reaches, in dollars
+# of a usual session.
+[[groups]] # like SPY
+kind = "etf"
+traded = 1_000_000_000
+spread_bp = 1
+source = "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-500-etf-trust-spy"
+
+[[groups]] # like the companies of the S&P 500 in December 2015
+traded = 25_000_000
+spread_bp = 3
+source = "https://www.hec.edu/sites/default/files/documents/overestEspr-v12.pdf"
+
+[[groups]] # like the companies worth between 2,000 and 5,000 million in 2013
+traded = 5_000_000
+spread_bp = 10
+source = "https://www.sec.gov/marketstructure/research/small_cap_liquidity.pdf"
+
+[[groups]] # like the ones worth between 500 and 1,000 million, and everything below
+traded = 0 # so every asset has a group
+spread_bp = 25
+source = "https://www.sec.gov/marketstructure/research/small_cap_liquidity.pdf"
+
+# Per cent per year that the cash earns: the average of the effective federal funds rate in each year.
+# https://www.govinfo.gov/content/pkg/ERP-2026/pdf/ERP-2026-table42.pdf
+# 2026 only goes from January to November: https://www.govinfo.gov/content/pkg/ECONI-2026-11/pdf/ECONI-2026-11-Pg30.pdf
+[interest]
+2008 = 1.92
+2009 = 0.16
+2010 = 0.18
+2011 = 0.10
+2012 = 0.14
+2013 = 0.11
+2014 = 0.09
+2015 = 0.13
+2016 = 0.39
+2017 = 1.00
+2018 = 1.83
+2019 = 2.16
+2020 = 0.37
+2021 = 0.08
+2022 = 1.69
+2023 = 5.03
+2024 = 5.14
+2025 = 4.21
+2026 = 3.69
