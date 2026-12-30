@@ -345,6 +345,30 @@ def test_a_price_of_a_day_without_a_session_is_refused(world: World) -> None:
         built(edited(world.tables, Table.DAILY_BAR, lambda bars: bars.with_columns(sunday)), LAST, ())
 
 
+@pytest.mark.parametrize("ahead", [0, 30])
+def test_a_panel_built_later_says_the_same_about_an_earlier_day(world: World, ahead: int) -> None:
+    """Also when the universe of a quarter is decided `ahead` days before it starts to count."""
+    decided = pl.col("formation") - timedelta(days=ahead)
+    tables = edited(world.tables, Table.UNIVERSE_MEMBER, lambda rows: rows.with_columns(decided))
+    starts = tables.scan(Table.UNIVERSE_MEMBER, LATER).filter(pl.col("asset_id") == "S009").collect()["valid_from"]
+    later = built(tables, LAST, ())
+    last = later.locate(np.datetime64(min(starts))) - 1
+    that_day, later = built(tables, later.sessions[last].item(), ()), later.until(last)
+    there = [later.assets.index(asset) for asset in that_day.assets]
+    for name, values in arrays(that_day).items():
+        same = arrays(later)[name]
+        np.testing.assert_array_equal(values, same if same.ndim == 1 else same[:, there], err_msg=name)
+    others = np.delete(later.rank, there, 1)
+    assert others.shape[1]
+    assert not others.any()
+
+
+def test_who_left_the_universe_before_the_first_session_is_not_in_the_panel(world: World, panel: Panel) -> None:
+    left = date(2016, 7, 1)  # S002 stopped trading in April
+    assert "S002" in panel.assets
+    assert "S002" not in assemble(world.tables, left, LAST, MARKET).assets
+
+
 def test_a_row_used_before_it_exists_is_rejected(world: World) -> None:
     rows = world.tables.scan(Table.DAILY_BAR, LATER).collect()
     with pytest.raises(TableError, match="used before it happened"):

@@ -37,6 +37,7 @@ def assemble(
     days, closes = sessions.between(first, last)
     known = instant(closes[-1])
     members = tables.scan(Table.UNIVERSE_MEMBER, known).collect().sort("formation", "rank")
+    members = members.filter(pl.col("valid_to").is_null() | (pl.col("valid_to") >= first))
     names = tables.scan(Table.ASSET_SYMBOL, known).collect().sort("asset_id", "valid_from")
     latest = names.group_by("asset_id", maintain_order=True).last()
     kind = dict(latest.select("asset_id", "asset_type").iter_rows())
@@ -87,9 +88,9 @@ def assemble(
         wide = 0.5 * np.log(price["high"] / price["low"]) ** 2 - GARMAN_KLASS * intraday**2
     wide[(quality & Quality.RANGE_INVALID) > 0] = np.nan
     rank = np.zeros(shape, np.int16)
-    for formation, asset_id, position, end in members.select("formation", "asset_id", "rank", "valid_to").iter_rows():
+    for start, asset_id, position, end in members.select("valid_from", "asset_id", "rank", "valid_to").iter_rows():
         rows = slice(
-            int(np.searchsorted(days, np.datetime64(formation))),
+            int(np.searchsorted(days, np.datetime64(start))),
             len(days) if end is None else int(np.searchsorted(days, np.datetime64(end), side="right")),
         )
         rank[rows, assets.index(asset_id)] = position
