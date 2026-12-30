@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 import torch
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 from scipy import integrate, stats
 from torch import Tensor
@@ -15,6 +15,7 @@ from quantlab.evaluation import losses as scores
 from quantlab.training import losses
 
 SIZES = st.floats(1e-7, 1.0)
+UNHURRIED = settings(deadline=None)  # how long a case takes says how busy the machine is, not whether it is right
 CASES = [
     (0.0, 1.0, 4.0),
     (0.03, 4e-4, 2.6),
@@ -41,12 +42,14 @@ def test_the_three_losses_in_logarithms_are_the_ones_of_their_formulas() -> None
     torch.testing.assert_close(losses.huber_log(seen, said), numbers(0.125, 1.5, 0.0))
 
 
+@UNHURRIED
 @given(SIZES, SIZES)
 def test_qlike_is_the_one_that_scores(seen: float, said: float) -> None:
     ours = losses.qlike(numbers(seen), numbers(math.log(said)))
     np.testing.assert_allclose(ours.numpy(), scores.qlike(np.array([seen]), np.array([said])), rtol=1e-9)
 
 
+@UNHURRIED
 @given(SIZES, SIZES)
 def test_the_likelihood_of_a_normal_without_a_mean_is_half_of_qlike_and_a_constant(seen: float, said: float) -> None:
     """With the observed variance where the square of the return goes, both order any two forecasts in the same way."""
@@ -85,12 +88,14 @@ def test_the_crps_of_the_t_is_the_area_between_two_distributions(seen: float, va
     assert ours == pytest.approx(below + above, rel=1e-5)
 
 
+@UNHURRIED
 @given(st.floats(-1e3, 1e3), st.floats(2.05, 1e4))
 def test_the_distribution_of_the_t_is_right_from_one_tail_to_the_other(z: float, degrees: float) -> None:
     ours = losses.central_mass(numbers(z), numbers(degrees)).item()
     assert ours == pytest.approx(2 * stats.t.cdf(z, degrees) - 1, abs=1e-8)
 
 
+@UNHURRIED
 @given(st.lists(st.floats(-0.3, 0.3), min_size=len(LEVELS), max_size=len(LEVELS)), st.floats(-0.3, 0.3))
 def test_pinball_is_the_quantile_loss_done_by_hand(values: list[float], seen: float) -> None:
     said = sorted(values)

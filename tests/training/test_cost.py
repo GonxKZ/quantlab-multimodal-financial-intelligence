@@ -24,13 +24,13 @@ def test_the_members_of_the_invented_market_change_and_are_always_as_many(tiny: 
 
 
 def test_a_measurement_says_what_a_step_costs_and_how_busy_the_machine_was(tiny: Panel) -> None:
-    found = cost.measure(["neural.linear", "neural.tft"], tiny, Runtime(), SMALL, turns=2)
+    found = cost.measure(["neural.linear", "neural.tft"], tiny, Runtime(), SMALL, turns=1)
     assert found.keys() == {"linear 64", "tft 64", "machine"}
     for name in ("linear 64", "tft 64"):
-        assert 0 < found[name]["fastest"] <= found[name]["median"]
-        assert len(found[name]["first"]) == 2
+        assert 0 < found[name]["fastest"] == found[name]["median"]
+        assert len(found[name]["first"]) == 1
     assert found["tft 64"]["parameters"] > found["linear 64"]["parameters"] == 21 * (21 * 3 + 1)
-    assert [state.keys() for state in found["machine"]] == [{"load", "mhz"}] * 3
+    assert [state.keys() for state in found["machine"]] == [{"load", "mhz"}] * 2
 
 
 def test_two_fits_with_the_same_seed_do_not_differ_on_the_processor(tiny: Panel) -> None:

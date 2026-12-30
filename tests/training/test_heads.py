@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 import torch
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 from numpy.typing import NDArray
 from scipy import integrate, stats
@@ -16,6 +16,7 @@ from quantlab.training.losses import LOSSES
 
 WIDTH = 4
 WITH_SHAPE = ("nll_normal", "nll_t", "crps_t", "pinball")
+UNHURRIED = settings(deadline=None)  # how long a case takes says how busy the machine is, not whether it is right
 
 
 def said(head: heads.Head, state: list[float], log_variance: float) -> dict[str, NDArray[np.float64]]:
@@ -40,6 +41,7 @@ def test_before_training_the_quantiles_are_the_ones_of_a_normal() -> None:
     np.testing.assert_allclose(fields["quantiles"][0, 0], stats.norm.ppf(LEVELS), atol=1e-5)
 
 
+@UNHURRIED
 @given(
     st.lists(st.floats(-1e6, 1e6, width=32), min_size=WIDTH, max_size=WIDTH),
     st.floats(-40, 10),
@@ -88,6 +90,7 @@ def test_the_tail_of_a_normal_is_its_own() -> None:
         assert fields["shortfall"][0, 0, place] == pytest.approx(below / alpha, rel=1e-5)
 
 
+@UNHURRIED
 @given(st.integers(0, 2**31))
 def test_the_quantiles_have_the_variance_and_the_mean_that_go_next_to_them(seed: int) -> None:
     """The variance of a network that only learns quantiles is the one that they imply, not a number of its own."""
