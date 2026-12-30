@@ -1,0 +1,4 @@
+# The spread of its quantiles is the one of the variance that it says.
+id = "steady"
+parts = ["reference.log_har"]
+steps = [{ name = "spread" }]
