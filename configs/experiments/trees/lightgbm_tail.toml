@@ -1,0 +1,30 @@
+id = "trees.lightgbm_tail"
+hypothesis = "H6: a tail that is learned improves the one that comes from the residuals of Log-HAR"
+seeds = { B = 3 }
+
+[data]
+features = [
+  "market.returns",
+  "market.volatility",
+  "market.momentum",
+  "market.drawdown",
+  "market.autocorrelation",
+  "market.liquidity",
+  "market.correlation",
+  "market.cross_section",
+  "market.calendar",
+  "regimes.simple",
+  "macro.release",
+]
+
+[model]
+name = "trees.lightgbm"
+
+[model.params]
+target = "quantiles"
+horizons = [1]
+trees = 100 # for each of the twenty levels
+
+[refit]
+window = "expanding"
+every = 504

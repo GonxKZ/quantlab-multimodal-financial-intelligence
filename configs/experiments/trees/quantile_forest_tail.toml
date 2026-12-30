@@ -1,0 +1,27 @@
+id = "trees.quantile_forest_tail"
+hypothesis = "H6: a tail that is learned improves the one that comes from the residuals of Log-HAR"
+
+[data]
+features = [
+  "market.returns",
+  "market.volatility",
+  "market.momentum",
+  "market.drawdown",
+  "market.autocorrelation",
+  "market.liquidity",
+  "market.correlation",
+  "market.cross_section",
+  "market.calendar",
+  "regimes.simple",
+  "macro.release",
+]
+
+[model]
+name = "trees.quantile_forest"
+
+[model.params]
+target = "quantiles"
+
+[refit]
+window = "expanding"
+every = 504

@@ -1,0 +1,30 @@
+trials = 6
+
+[space]
+"least_rows" = [5, 10, 20, 50, 100]
+"column_share" = [0.2, 0.33, 0.5]
+
+[base]
+id = "trees.random_forest"
+
+[base.data]
+features = [
+  "market.returns",
+  "market.volatility",
+  "market.momentum",
+  "market.drawdown",
+  "market.autocorrelation",
+  "market.liquidity",
+  "market.correlation",
+  "market.cross_section",
+  "market.calendar",
+  "regimes.simple",
+  "macro.release",
+]
+
+[base.model]
+name = "trees.random_forest"
+
+[base.refit]
+window = "expanding"
+every = 2000 # a single fit: no validation scores so many sessions
