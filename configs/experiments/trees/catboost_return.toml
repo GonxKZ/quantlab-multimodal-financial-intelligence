@@ -1,0 +1,29 @@
+id = "trees.catboost_return"
+hypothesis = "H1: no model predicts the return of tomorrow better than zero"
+seeds = { B = 3 }
+
+[data]
+features = [
+  "market.returns",
+  "market.volatility",
+  "market.momentum",
+  "market.drawdown",
+  "market.autocorrelation",
+  "market.liquidity",
+  "market.correlation",
+  "market.cross_section",
+  "market.calendar",
+  "regimes.simple",
+  "macro.release",
+]
+
+[model]
+name = "trees.catboost"
+
+[model.params]
+target = "return"
+horizons = [1]
+
+[refit]
+window = "expanding"
+every = 504

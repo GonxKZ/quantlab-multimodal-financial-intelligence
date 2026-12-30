@@ -1,0 +1,33 @@
+trials = 6
+
+[space]
+"learning_rate" = [0.02, 0.05, 0.1]
+"depth" = [3, 4, 6, 8]
+"shrinkage" = [1.0, 3.0, 10.0, 30.0]
+"row_share" = [0.5, 0.8]
+"column_share" = [0.25, 0.5, 0.75]
+
+[base]
+id = "trees.catboost"
+
+[base.data]
+features = [
+  "market.returns",
+  "market.volatility",
+  "market.momentum",
+  "market.drawdown",
+  "market.autocorrelation",
+  "market.liquidity",
+  "market.correlation",
+  "market.cross_section",
+  "market.calendar",
+  "regimes.simple",
+  "macro.release",
+]
+
+[base.model]
+name = "trees.catboost"
+
+[base.refit]
+window = "expanding"
+every = 2000 # a single fit: no validation scores so many sessions

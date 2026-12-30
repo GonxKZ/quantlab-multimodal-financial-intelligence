@@ -1,0 +1,25 @@
+id = "trees.catboost"
+hypothesis = "H2: a model fitted on every asset at once adds something to the best one that learns nothing"
+seeds = { B = 3 }
+
+[data]
+features = [
+  "market.returns",
+  "market.volatility",
+  "market.momentum",
+  "market.drawdown",
+  "market.autocorrelation",
+  "market.liquidity",
+  "market.correlation",
+  "market.cross_section",
+  "market.calendar",
+  "regimes.simple",
+  "macro.release",
+]
+
+[model]
+name = "trees.catboost"
+
+[refit]
+window = "expanding"
+every = 504
