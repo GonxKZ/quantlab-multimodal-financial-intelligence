@@ -5,6 +5,7 @@ import logging
 import sys
 import time
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import replace
 from datetime import datetime
 from functools import cache
@@ -154,11 +155,50 @@ def _attempt(space: Workspace, job: Job, permit: Permit | None, code: str, pendi
     clock, made, experiment = time.perf_counter(), _checkout(), job.experiment
     reading, inputs = _Reading(space.tables), space.inputs(experiment, job.span)
     spec = models.get(experiment.model.name)
+    days, _ = sessions.between(job.schedule.first, job.schedule.last)
     panel: Panel | None = None
     stored: list[StoredBlock] = []
     before = 0.0
     model: Forecaster | None = None
-    fault: Exception | KeyboardInterrupt | None = None
+
+    def describe(metrics: dict[str, float], fault: BaseException | None = None) -> RunRecord:
+        """The record of what there is until now."""
+        reports = [block.report for block in stored]
+        return RunRecord(
+            id=name,
+            experiment=experiment.id,
+            hypothesis=experiment.hypothesis,
+            state="interrupted" if isinstance(fault, KeyboardInterrupt) else "failed" if fault else "finished",
+            started_at=started,
+            seconds=before + time.perf_counter() - clock,
+            commit=made.commit,
+            clean_tree=made.clean,
+            command=(Path(sys.argv[0]).name, *sys.argv[1:]),
+            config=experiment.model_dump(mode="json"),
+            protocol_sha256=digest(space.protocol),
+            lock_sha256=made.lock_sha256,
+            fingerprint=job.fingerprint,
+            code=code,
+            inputs=inputs,
+            span=job.span,
+            data_version=space.tables.version,
+            tables=reading.seen,
+            truth=truth(space.tables.versions),
+            card=spec.card,
+            parameters=reports[-1].parameters if reports else 0,
+            seed=job.seed,
+            precision=reports[-1].precision if reports else None,
+            deterministic=all(report.deterministic for report in reports),
+            first_origin=days[0].item(),
+            last_origin=days[-1].item(),
+            hardware=provenance.hardware(space.runtime),
+            fits=() if panel is None else tuple(_fits(panel, job, stored)),
+            metrics=metrics,
+            artifacts=(),
+            permit_sha256=permit.plan_sha256 if permit else None,
+            error=f"{type(fault).__name__}: {fault}" if fault else None,
+        )
+
     try:
         panel = replace(space, tables=reading).panel(job.span, experiment.data, job.seed)
         total = sum(1 for _ in blocks(panel, job.schedule))
@@ -168,61 +208,27 @@ def _attempt(space: Workspace, job: Job, permit: Permit | None, code: str, pendi
         lap = said = time.perf_counter()
         values, limit = experiment.model.params, space.protocol.sealed_from
         for piece in walk(spec, values, panel, job.schedule, job.seed, space.runtime, limit, permit, len(stored)):
-            stored.append(StoredBlock(piece.forecast, piece.report, time.perf_counter() - lap))
-            pending.add(stored[-1])
+            block = StoredBlock(piece.forecast, piece.report, time.perf_counter() - lap)
+            pending.add(block)
+            stored.append(block)  # not before: notes that JSON cannot write would also spoil the record of the failure
             model, lap = piece.model, time.perf_counter()
             if lap - said > SILENCE:
                 said = lap
                 log.info("%s, %s, seed %s: %s of %s blocks", experiment.id, job.span, job.seed, len(stored), total)
-    except (Exception, KeyboardInterrupt) as error:  # raised again below, once it is written down
-        fault = error
-    forecast = None if fault else concatenate([block.forecast for block in stored])
-    reports = [block.report for block in stored]
-    days, _ = sessions.between(job.schedule.first, job.schedule.last)
-    record = RunRecord(
-        id=name,
-        experiment=experiment.id,
-        hypothesis=experiment.hypothesis,
-        state="interrupted" if isinstance(fault, KeyboardInterrupt) else "failed" if fault else "finished",
-        started_at=started,
-        seconds=before + time.perf_counter() - clock,
-        commit=made.commit,
-        clean_tree=made.clean,
-        command=(Path(sys.argv[0]).name, *sys.argv[1:]),
-        config=experiment.model_dump(mode="json"),
-        protocol_sha256=digest(space.protocol),
-        lock_sha256=made.lock_sha256,
-        fingerprint=job.fingerprint,
-        code=code,
-        inputs=inputs,
-        span=job.span,
-        data_version=space.tables.version,
-        tables=reading.seen,
-        truth=truth(space.tables.versions),
-        card=spec.card,
-        parameters=reports[-1].parameters if reports else 0,
-        seed=job.seed,
-        precision=reports[-1].precision if reports else None,
-        deterministic=all(report.deterministic for report in reports),
-        first_origin=days[0].item(),
-        last_origin=days[-1].item(),
-        hardware=provenance.hardware(space.runtime),
-        fits=() if panel is None else tuple(_fits(panel, job, stored)),
-        metrics={} if panel is None or forecast is None else _scores(space, job.span, panel, forecast),
-        artifacts=(),
-        permit_sha256=permit.plan_sha256 if permit else None,
-        error=f"{type(fault).__name__}: {fault}" if fault else None,
-    )
-    save = model.save if model is not None and fault is None and experiment.keep_model else None
-    record = space.runs.publish(record, panel, forecast, reports, save)
-    if fault:
-        raise fault
-    return record
+        forecast = concatenate([block.forecast for block in stored])
+        record = describe(_scores(space, job.span, panel, forecast))
+        save = model.save if model is not None and experiment.keep_model else None
+        return space.runs.publish(record, panel, forecast, [block.report for block in stored], save)
+    except (Exception, KeyboardInterrupt) as fault:
+        with suppress(FileExistsError):  # Ctrl-C can also arrive when the finished run is already in its place
+            space.runs.publish(describe({}, fault), panel, None, [block.report for block in stored])
+        raise
 
 
 def _fits(panel: Panel, job: Job, stored: Sequence[StoredBlock]) -> Iterator[dict[str, JsonValue]]:
     days = panel.sessions
-    for block, left in zip(blocks(panel, job.schedule), stored, strict=False):
+    # `stored` goes first: where the history is too short for a fit, asking for a block is an error
+    for left, block in zip(stored, blocks(panel, job.schedule), strict=False):
         # JSON has no word for what is not a number, and a model may report one after hours of work
         details: JsonValue = json.loads(json.dumps(dict(left.report.details)), parse_constant=lambda _: None)
         yield {

@@ -52,7 +52,7 @@ class Unfinished:
         """The ones made with this same `key`: tables, code… Any other is thrown away, or two runs would mix."""
         note, wanted = self.folder / "key.json", json.dumps(key, sort_keys=True)
         if not note.exists() or note.read_text(encoding="utf-8") != wanted:
-            shutil.rmtree(self.folder, ignore_errors=True)
+            _forget(self.folder)
             self.folder.mkdir(parents=True)
             note.write_text(wanted, encoding="utf-8")
         return [_read_block(file) for file in self._files()]
@@ -160,7 +160,7 @@ class RunStore:
         (written / "run.json").write_text(record.model_dump_json(indent=1), encoding="utf-8")
         files.appear(written, self.folder / record.id)
         if record.state == "finished":
-            shutil.rmtree(pending)
+            _forget(pending)
         else:
             with suppress(OSError):  # its blocks stay, for whoever repeats the order
                 pending.rmdir()
@@ -185,6 +185,12 @@ class RunStore:
         for folder in sorted(self.folder.glob(pattern), reverse=True):
             if NAME.fullmatch(folder.name):
                 yield self.record(folder.name)
+
+
+def _forget(blocks: Path) -> None:
+    """Delete the blocks of a run. Their key goes first: if this is cut too, nobody goes on from the ones left."""
+    (blocks / "key.json").unlink(missing_ok=True)
+    shutil.rmtree(blocks, ignore_errors=True)
 
 
 def _untouched(folder: Path, record: RunRecord, name: str) -> Path:

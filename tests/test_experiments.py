@@ -1,8 +1,10 @@
 """Run, go on after a cut, do not repeat what is done, and leave the sealed period closed."""
 
+import errno
 import json
 import logging
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -272,14 +274,88 @@ def test_a_run_that_does_not_end_leaves_its_reason_and_its_blocks(
     assert (done.state, len(done.fits), len(fits)) == ("finished", 4, 5)
 
 
-def test_a_panel_that_cannot_be_built_is_also_a_failed_run(space: Workspace) -> None:
-    experiment = changed(space.experiment("reference.ewma"), data={"features": ["market.nothing"]})
-    with pytest.raises(UserError, match=r"market\.nothing"):
+def test_a_model_that_cannot_be_saved_is_a_failed_run_and_loses_no_block(
+    space: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fits: list[int] = []
+    fit, save = LogHar.fit, LogHar.save
+
+    def counted(self: LogHar, *arguments: Any) -> Any:
+        fits.append(1)
+        return fit(self, *arguments)
+
+    def full(self: LogHar, folder: Path) -> None:
+        save(self, folder)
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(LogHar, "fit", counted)
+    monkeypatch.setattr(LogHar, "save", full)
+    experiment = space.experiment("reference.log_har")
+    with pytest.raises(OSError, match="No space left"):
         run(space, experiment, "A", 0)
     (record,) = space.runs.records()
-    assert record.state == "failed"
+    assert (record.state, len(record.fits), record.metrics) == ("failed", 4, {})
+    assert record.error == "OSError: [Errno 28] No space left on device"
+    assert content(record).keys() == {"curves.parquet"}
+    monkeypatch.setattr(LogHar, "save", save)
+    done = run(space, experiment, "A", 0)
+    assert (done.state, len(done.fits)) == ("finished", 4)
+    assert len(fits) == 4 + 1  # only the last block is walked again, because its model is the one that is kept
+    whole = run(space, experiment, "A", 0, again=True)
+    assert content(done) == content(whole)
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"data": {"features": ["market.nothing"]}}, "market.nothing"),
+        ({"refit": {"window": "expanding", "every": 63, "least": 5000}}, "5000 sessions are needed"),
+    ],
+    ids=["a feature that nobody has", "too little history"],
+)
+def test_a_run_that_cannot_start_is_also_a_failed_run(space: Workspace, changes: dict[str, Any], reason: str) -> None:
+    with pytest.raises(UserError, match=reason):
+        run(space, changed(space.experiment("reference.ewma"), **changes), "A", 0)
+    (record,) = space.runs.records()
+    assert (record.state, record.fits) == ("failed", ())
     assert record.error is not None
-    assert "market.nothing" in record.error
+    assert reason in record.error
+
+
+def test_a_cut_while_the_blocks_are_deleted_leaves_the_run_finished(
+    space: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    delete, experiment = shutil.rmtree, space.experiment("reference.log_har")
+
+    def cut(folder: Path, *, ignore_errors: bool) -> None:
+        if (folder / "block-0000.npz").exists():
+            (folder / "block-0000.npz").unlink()
+            raise KeyboardInterrupt
+        delete(folder, ignore_errors=ignore_errors)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shutil, "rmtree", cut)
+        with pytest.raises(KeyboardInterrupt):
+            run(space, experiment, "A", 0)
+    (record,) = space.runs.records()
+    assert record.state == "finished"
+    assert run(space, experiment, "A", 0) == record
+    # the blocks that are left lack the first one: nobody may go on from them
+    assert content(run(space, experiment, "A", 0, again=True)) == content(record)
+    assert list((space.runs.folder / ".partial").iterdir()) == []
+
+
+def test_notes_that_cannot_be_written_are_a_failed_run_too(space: Workspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    fit = LogHar.fit
+
+    def careless(self: LogHar, *arguments: Any) -> Any:
+        return replace(fit(self, *arguments), details={"window": np.arange(2)})
+
+    monkeypatch.setattr(LogHar, "fit", careless)
+    with pytest.raises(TypeError, match="ndarray is not JSON serializable"):
+        run(space, space.experiment("reference.log_har"), "A", 0)
+    (record,) = space.runs.records()
+    assert (record.state, record.error) == ("failed", "TypeError: Object of type ndarray is not JSON serializable")
 
 
 def test_settings_that_the_model_does_not_know_never_start(space: Workspace) -> None:
