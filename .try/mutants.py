@@ -39,7 +39,14 @@ def one(mutant):
         print(seen, mutant["name"], "|", why[:170] or last[0][:170], f"| {time.time() - clock:.0f} s", flush=True)
         return int(done.returncode != 1)
 
+def whole(tests):
+    """A test that already fails would see anything."""
+    done = subprocess.run([sys.executable, "-c", START, str(W / "src"), *tests.split()], cwd=W, capture_output=True, text=True)
+    if done.returncode:
+        print("FAILS UNBROKEN", tests, done.stdout[-1500:], flush=True)
+    return int(done.returncode != 0)
+
 every = [m for name in sys.argv[1:] for m in json.loads(Path(name).read_text())]
 with ThreadPoolExecutor(int(os.environ.get("AT_ONCE", 4))) as pool:
-    bad = sum(pool.map(one, every))
+    bad = sum(pool.map(whole, sorted({m["tests"] for m in every}))) + sum(pool.map(one, every))
 print("all seen" if not bad else f"{bad} to look at")

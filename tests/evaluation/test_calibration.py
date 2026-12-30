@@ -1,8 +1,10 @@
 """Coverage tests against `arch` and `statsmodels`, and their exact behaviour when the model is right or wrong."""
 
+from importlib import import_module
+from typing import Any
+
 import numpy as np
 import pytest
-import statsmodels.api as sm
 from arch.univariate import backtest
 from scipy import stats
 
@@ -10,6 +12,8 @@ from quantlab.contracts.forecasts import LEVELS
 from quantlab.contracts.panel import Matrix
 from quantlab.evaluation import calibration
 from quantlab.evaluation.calibration import christoffersen, dynamic_quantile, kupiec
+
+sm: Any = import_module("statsmodels.api")  # it has no types
 
 
 @pytest.fixture(scope="module")
@@ -106,9 +110,7 @@ def test_the_shortfall_test_is_zero_for_a_right_model_and_negative_for_a_short_o
     right = np.asarray([calibration.shortfall_test(d, d < quantile, np.full(days, shortfall), alpha) for d in y[:4000]])
     assert right.mean() == pytest.approx(0, abs=0.02)
     assert np.mean(right < -0.7) == pytest.approx(0.05, abs=0.01)
-    short = [
-        calibration.shortfall_test(d, d < 0.8 * quantile, np.full(days, 0.8 * shortfall), alpha) for d in y[:1000]
-    ]
+    short = [calibration.shortfall_test(d, d < 0.8 * quantile, np.full(days, 0.8 * shortfall), alpha) for d in y[:1000]]
     assert np.mean(short) < -0.7
 
 
@@ -147,7 +149,7 @@ def test_the_probability_of_a_limit_is_read_from_the_quantiles() -> None:
 
 def test_the_groups_of_a_reliability_diagram_say_what_was_promised_and_what_came() -> None:
     probability = np.asarray([0.004, 0.006, 0.04, 0.041, 0.9])
-    happened = np.asarray([False, False, True, False, True])
+    happened = np.asarray([False, False, True, False, True], np.bool_)
     groups = calibration.reliability(probability, happened, (0.0, 0.01, 0.05, 1.0))
     assert [(g.rows, g.promised, g.came) for g in groups] == [
         (2, pytest.approx(0.005), 0),

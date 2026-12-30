@@ -1,17 +1,20 @@
 """The test that decides, on series where the answer is known, and the ones published next to it."""
 
 from collections.abc import Callable
+from importlib import import_module
+from typing import Any
 
 import numpy as np
 import pytest
 from scipy import stats
 from scipy.signal import lfilter
-from statsmodels.stats.multitest import multipletests
-from statsmodels.tsa.stattools import diebold_mariano_test
 
 from quantlab.contracts.panel import Matrix
 from quantlab.evaluation import comparison
 from quantlab.evaluation.comparison import coroneo_iacone, diebold_mariano
+
+corrections: Any = import_module("statsmodels.stats.multitest")  # neither has types
+tests: Any = import_module("statsmodels.tsa.stattools")
 
 
 @pytest.mark.parametrize(
@@ -84,9 +87,12 @@ def test_diebold_mariano_is_the_one_of_statsmodels() -> None:
     d = np.random.default_rng(5).normal(0.05, 1, 300)
     nothing = np.zeros(300)
 
+    def second(_: Matrix, loss: Matrix) -> Matrix:
+        return loss
+
     def reference(horizon: int) -> tuple[float, float]:
-        done = diebold_mariano_test(
-            nothing, d, nothing, lags=0, criterion=lambda _, loss: loss, harvey_adj=True, horizon=horizon
+        done = tests.diebold_mariano_test(
+            nothing, d, nothing, lags=0, criterion=second, harvey_adj=True, horizon=horizon
         )
         return float(done.statistic), float(done.pvalue)
 
@@ -116,8 +122,8 @@ def test_the_corrections_repeat_the_example_of_harvey_liu_and_zhu() -> None:
 
 def test_the_corrections_are_the_ones_of_statsmodels() -> None:
     p = np.random.default_rng(6).uniform(size=25) ** 3
-    np.testing.assert_allclose(comparison.holm(p), multipletests(p, method="holm")[1], rtol=1e-12)
-    np.testing.assert_allclose(comparison.benjamini_yekutieli(p), multipletests(p, method="fdr_by")[1], rtol=1e-12)
+    np.testing.assert_allclose(comparison.holm(p), corrections.multipletests(p, method="holm")[1], rtol=1e-12)
+    np.testing.assert_allclose(comparison.benjamini_yekutieli(p), corrections.multipletests(p, method="fdr_by")[1], rtol=1e-12)
     assert comparison.holm(np.empty(0)).size == comparison.benjamini_yekutieli(np.empty(0)).size == 0
 
 

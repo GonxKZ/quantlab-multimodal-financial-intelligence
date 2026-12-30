@@ -30,7 +30,7 @@ def with_class(own: Matrix, panel: Panel, origins: Rows) -> Matrix:
     member: Mask = panel.members[origins]
     has: Mask = np.isfinite(own).all(-1)
     for kind in AssetKind:
-        there: NDArray[np.bool_] = np.asarray([each is kind for each in panel.kinds])
+        there: NDArray[np.bool_] = np.asarray([each is kind for each in panel.kinds], np.bool_)
         giving = member & has & there
         many = giving.sum(1)
         total = np.where(giving[..., None], own, 0.0).sum(1)

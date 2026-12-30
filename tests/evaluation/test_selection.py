@@ -36,7 +36,9 @@ def test_one_per_cent_is_allowed() -> None:
 
 
 def test_the_default_settings_stay_if_nothing_is_better() -> None:
-    found = choose({DEFAULT: {"A": 1.0, "B": 1.0}, "one": {"A": 1.02, "B": 0.9}, "two": {"A": 1.0, "B": 1.001}}, DEFAULT)
+    found = choose(
+        {DEFAULT: {"A": 1.0, "B": 1.0}, "one": {"A": 1.02, "B": 0.9}, "two": {"A": 1.0, "B": 1.001}}, DEFAULT
+    )
     assert found.chosen == DEFAULT
 
 

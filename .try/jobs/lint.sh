@@ -1,3 +1,3 @@
-uv run --no-sync ruff format --check . || uv run --no-sync ruff format --diff . | head -150
-uv run --no-sync ruff check --output-format concise .
+uv run --no-sync ruff format --check src tests || uv run --no-sync ruff format --diff src tests
+uv run --no-sync ruff check --output-format concise src tests
 uv run --no-sync pyright

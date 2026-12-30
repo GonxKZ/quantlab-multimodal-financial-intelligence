@@ -1,0 +1,14 @@
+[
+ {"name": "scoring: C is scored", "file": "quantlab/evaluation/scoring.py", "old": "if len(read):", "new": "if False:", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "scoring: C with nothing said", "file": "quantlab/evaluation/scoring.py", "old": "exposed & np.any([_speaks(each) for each in spoken], axis=0)", "new": "exposed", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "scoring: each on its own rows", "file": "quantlab/evaluation/scoring.py", "old": "rows = resolved & (many == 0) if silent", "new": "rows = resolved if silent", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "scoring: mean over rows", "file": "quantlab/evaluation/scoring.py", "old": "value = _mean(self.ground.daily(values, there))", "new": "value = float(values[there].mean())", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "scoring: the flag of the origin", "file": "quantlab/evaluation/scoring.py", "old": "(flaws[end] > flaws[origins + 1])", "new": "(flaws[end] > flaws[origins])", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "scoring: truncated are not flagged", "file": "quantlab/evaluation/scoring.py", "old": "defective | returns.truncated[place]", "new": "defective", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "scoring: a p-value with overlap", "file": "quantlab/evaluation/scoring.py", "old": "if truth.horizon == 1:  # further", "new": "if True:  # further", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "scoring: nested without the other", "file": "quantlab/evaluation/scoring.py", "old": "square - (reference.mean.astype(np.float64) - mean) ** 2", "new": "square + (reference.mean.astype(np.float64) - mean) ** 2", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "scoring: both levels", "file": "quantlab/evaluation/scoring.py", "old": "(r < said.quantiles[:, 1])", "new": "(r < said.quantiles[:, 0])", "tests": "tests/evaluation/test_scoring.py"},
+ {"name": "selection: only the mean", "file": "quantlab/evaluation/selection.py", "old": "elif excess > TOLERANCE", "new": "elif False", "tests": "tests/evaluation/test_selection.py"},
+ {"name": "splits: no purge before", "file": "quantlab/evaluation/splits.py", "old": "every <= first - horizon", "new": "every < first", "tests": "tests/evaluation/test_splits.py"},
+ {"name": "splits: one row less after", "file": "quantlab/evaluation/splits.py", "old": "last + horizon + embargo", "new": "last + horizon + embargo + 1", "tests": "tests/evaluation/test_splits.py"}
+]

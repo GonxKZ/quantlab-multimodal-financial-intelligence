@@ -31,9 +31,9 @@ def test_the_level_moves_with_each_mistake_when_it_is_known(
     make_panel: Callable[..., Panel], make_forecast: Callable[..., Forecast], returns: Matrix, horizon: int
 ) -> None:
     """The recursion written out for one asset and one level. A normal is read between two levels without error."""
-    panel, k, scale = make_panel(np.square(returns), returns), 2, 0.007 * np.sqrt(horizon)
+    panel, k, scale = make_panel(np.square(returns), returns), 2, 0.009 * np.sqrt(horizon)
     said = make_forecast(
-        np.arange(LENGTH), horizons=(horizon,), quantiles=normal(LENGTH, 3, 0.007, (horizon,)).astype(np.float32)
+        np.arange(LENGTH), horizons=(horizon,), quantiles=normal(LENGTH, 3, 0.009, (horizon,)).astype(np.float32)
     )
     corrected = postprocess.get("conformal").build({})(said, panel).quantiles
     assert corrected is not None
@@ -42,6 +42,7 @@ def test_the_level_moves_with_each_mistake_when_it_is_known(
         if now >= horizon:
             total = returns[now - horizon + 1 : now + 1, 1].sum()  # what the forecast of `horizon` sessions ago said
             level += RATE * (LEVELS[k] - (total < expected[now - horizon]))
+            assert 0.001 < level < 0.5  # inside the limits, which have their own test
         expected[now] = scale * ndtri(level)
     np.testing.assert_allclose(corrected[:400, 1, 0, k], expected, rtol=1e-5)
 

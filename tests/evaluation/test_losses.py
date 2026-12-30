@@ -4,9 +4,11 @@ The exact numbers come from the study that chose these formulas: returns with a 
 one, and expectations that add over its quantiles instead of simulating.
 """
 
+from importlib import import_module
+from typing import Any
+
 import numpy as np
 import pytest
-import scoringrules as sr
 from hypothesis import given
 from hypothesis import strategies as st
 from scipy import stats
@@ -14,6 +16,8 @@ from scipy import stats
 from quantlab.contracts.forecasts import DECILES, LEVELS
 from quantlab.contracts.panel import Matrix
 from quantlab.evaluation import losses
+
+sr: Any = import_module("scoringrules")  # it has no types
 
 DEGREES = 5.0
 UNIT = np.sqrt((DEGREES - 2) / DEGREES)  # scale of a t with five degrees and variance one
@@ -107,4 +111,4 @@ def test_the_brier_score_is_the_one_of_scoringrules() -> None:
 def test_a_volatility_is_told_in_percent_a_year() -> None:
     """One per cent a day is sqrt(252) per cent a year, whatever the horizon."""
     variance = np.asarray([1, 5, 21]) * 1e-4
-    np.testing.assert_allclose(losses.annual_volatility(variance, np.asarray([1, 5, 21])), np.sqrt(252), rtol=1e-12)
+    np.testing.assert_allclose(losses.annual_volatility(variance, np.asarray([1, 5, 21], np.int64)), np.sqrt(252), rtol=1e-12)
