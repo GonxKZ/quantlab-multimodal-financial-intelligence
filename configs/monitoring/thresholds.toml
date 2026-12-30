@@ -1,0 +1,16 @@
+# What is looked at in a model that is in service. `quantlab monitor simulate` says what another `patience` would cost.
+
+[arrival] # a fault here stops the forecasts
+sessions = 252 # how far back it looks: the longest feature reads as many
+known_gaps = [2018-11-02, 2018-11-05] # sessions that the cleaning throws away, because their symbols are mixed up
+
+[calibration] # the main alarm
+patience = 1000 # sessions until a false alarm, on average and at least, with all the horizons together
+
+[performance] # an alarm too: who loses to the reference over all these sessions has stopped being of use
+reference = "reference.log_har@champion"
+sessions = 250
+
+[drift] # it explains an alarm and never gives one
+recent = 60
+before = 500

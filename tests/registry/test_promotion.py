@@ -76,7 +76,7 @@ def test_the_card_has_what_the_service_needs(registry: Registry, short: Workspac
 
 
 def test_a_method_without_its_runs_is_not_registered(fresh: Workspace, registry: Registry, mixed: Method) -> None:
-    with pytest.raises(MissingRunError, match="quantlab run reference.ewma --span B"):
+    with pytest.raises(MissingRunError, match=r"quantlab run reference\.ewma --span B"):
         register(fresh, registry, mixed, "B", "another", "me")
     assert registry.versions("another") == ()
 
@@ -170,7 +170,7 @@ def test_neither_is_one_whose_answer_depends_on_the_company(
 def test_a_changed_file_stops_the_champion(registry: Registry, short: Workspace) -> None:
     weights = next(registry.folder.rglob("model.npz"))
     weights.write_bytes(weights.read_bytes()[:-1] + b"x")
-    with pytest.raises(AlteredVersionError, match="model.npz"):
+    with pytest.raises(AlteredVersionError, match=r"model\.npz"):
         move(registry, short, NAME, "champion", 1, "because", "me")
 
 
