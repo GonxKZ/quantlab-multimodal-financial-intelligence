@@ -18,7 +18,7 @@ NAME = "volatility"
 LAST = date(2014, 10, 31)  # of the runs of the version
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def loaded(filled: Registry, short: Workspace) -> Loaded:
     return load(filled, NAME, 1, short)
 

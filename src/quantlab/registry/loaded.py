@@ -96,7 +96,7 @@ class Loaded:
         return max(self._first(self.card.parts[name]) for name in self.card.method.parts)
 
     def _first(self, part: Part) -> date:
-        """First origin of the history that the steps of a method read. A part that also feeds another has older ones."""
+        """First origin of the history that the steps read. A part that also feeds another one has older ones."""
         spans = HISTORY[self.card.span] if part.experiment.only is None else (self.card.span,)
         return min(self._runs.record(part.runs[span][0]).first_origin for span in spans)
 

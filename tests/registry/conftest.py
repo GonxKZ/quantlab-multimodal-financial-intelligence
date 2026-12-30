@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from quantlab import demo, postprocess
+from quantlab import postprocess
 from quantlab.config import Protocol, Settings, read
 from quantlab.contracts.models import Component
 from quantlab.contracts.runs import Method
@@ -18,17 +18,25 @@ from quantlab.workspace import Workspace
 
 REHEARSAL = Path(__file__).parents[1] / "serving/rehearsal"
 STEPS = [*postprocess.__path__, str(REHEARSAL / "steps")]
-NETWORK = "neural/gru_on_log_har.toml"
 
-# one part estimates nothing, and the other is a network that corrects a regression
-MIXED = Method(id="mixed", parts=("reference.ewma", "neural.gru_on_log_har"), steps=(Component(name="spread"),))
+# a network that corrects a regression, as small as it can be: here it only matters what it reads
+NETWORK = """
+id = "neural.small"
+data.stacked.base = ["reference.log_har"]
+model.name = "neural.gru"
+model.params.offset = "base"
+model.params.network.width = 4
+model.params.training = { context = 5, batch = 64, epoch_windows = 64, epochs = 1 }
+refit = { window = "expanding", every = 504, least = 250 }
+"""
+MIXED = Method(id="mixed", parts=("reference.ewma", "neural.small"), steps=(Component(name="spread"),))
 
 
 def a_study(folder: Path, tables: MemoryTables, last: str) -> Workspace:
     """The rehearsal with one network more, where B ends on `last` and the runs of `MIXED` are made."""
     configs = shutil.copytree(REHEARSAL / "configs", folder / "configs")
     (configs / "experiments/neural").mkdir()
-    shutil.copy(Path(demo.__file__).parent / "experiments" / NETWORK, configs / "experiments" / NETWORK)
+    (configs / "experiments/neural/small.toml").write_text(NETWORK)
     protocol = configs / "protocol.toml"
     protocol.write_text(protocol.read_text().replace("last = 2014-10-31", f"last = {last}"))
     places = {name: folder / name for name in ("runs", "registry", "results", "weights")}
