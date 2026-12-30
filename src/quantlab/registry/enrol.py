@@ -71,7 +71,7 @@ def _parts(space: Workspace, method: Method, span: SpanName) -> tuple[dict[str, 
             raise UserError(f"{name} breaks its data on purpose: it is a control, not something to serve")
         if not experiment.keep_model:
             raise UserError(f"{name} does not keep its model: without `keep_model = false`, run it --again")
-        found = {each: space.stored(experiment, each) for each in spans}
+        found: dict[SpanName, tuple[RunRecord, ...]] = {each: space.stored(experiment, each) for each in spans}
         parts[name] = Part(
             experiment=experiment.model_copy(update={"model": models.settle(experiment.model)}),
             model=models.get(experiment.model.name).card,

@@ -32,15 +32,24 @@ refit = { window = "expanding", every = 504, least = 250 }
 MIXED = Method(id="mixed", parts=("reference.ewma", "neural.small"), steps=(Component(name="spread"),))
 
 
-def a_study(folder: Path, tables: MemoryTables, last: str) -> Workspace:
-    """The rehearsal with one network more, where B ends on `last` and the runs of `MIXED` are made."""
+def a_study(folder: Path, tables: MemoryTables, last: str = "2014-10-31") -> Workspace:
+    """The rehearsal with one network more, where B ends on `last` and nothing has been run."""
     configs = shutil.copytree(REHEARSAL / "configs", folder / "configs")
     (configs / "experiments/neural").mkdir()
     (configs / "experiments/neural/small.toml").write_text(NETWORK)
     protocol = configs / "protocol.toml"
     protocol.write_text(protocol.read_text().replace("last = 2014-10-31", f"last = {last}"))
-    places = {name: folder / name for name in ("runs", "registry", "results", "weights")}
-    space = Workspace(Settings(configs=configs, **places), read(protocol, Protocol), tables, RunStore(places["runs"]))
+    settings = Settings(
+        configs=configs,
+        runs=folder / "runs",
+        registry=folder / "registry",
+        results=folder / "results",
+        weights=folder / "weights",
+    )
+    return Workspace(settings, read(protocol, Protocol), tables, RunStore(settings.runs))
+
+
+def trained(space: Workspace) -> Workspace:
     for name in MIXED.parts:
         run_all(space, space.experiment(name), "B")
     return space
@@ -60,13 +69,19 @@ def mixed() -> Method:
 @pytest.fixture(scope="session")
 def short(tmp_path_factory: pytest.TempPathFactory, years: MemoryTables) -> Workspace:
     """B ends on 2014-10-31, in the middle of a block of each experiment."""
-    return a_study(tmp_path_factory.mktemp("short"), years, "2014-10-31")
+    return trained(a_study(tmp_path_factory.mktemp("short"), years))
 
 
 @pytest.fixture(scope="session")
 def longer(tmp_path_factory: pytest.TempPathFactory, years: MemoryTables) -> Workspace:
     """B ends on 2014-12-19, in those same blocks: its last fits are the ones of the short study."""
-    return a_study(tmp_path_factory.mktemp("longer"), years, "2014-12-19")
+    return trained(a_study(tmp_path_factory.mktemp("longer"), years, "2014-12-19"))
+
+
+@pytest.fixture
+def fresh(tmp_path: Path, years: MemoryTables) -> Workspace:
+    """The same study without a run, for whoever writes in it."""
+    return a_study(tmp_path / "fresh", years)
 
 
 @pytest.fixture(scope="session")

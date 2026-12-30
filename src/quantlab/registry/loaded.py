@@ -13,15 +13,17 @@ from numpy.typing import NDArray
 from quantlab import models, postprocess
 from quantlab.assemble import with_forecast
 from quantlab.config import DataConfig, digest
-from quantlab.contracts.forecasts import Forecast, concatenate
-from quantlab.contracts.panel import AssetKind, Panel
+from quantlab.contracts.forecasts import FIELDS, Forecast, concatenate
+from quantlab.contracts.panel import AssetKind, Panel, Rows
 from quantlab.errors import UserError
 from quantlab.methods import average, combine, rows
 from quantlab.registry.cards import Card, Part
 from quantlab.registry.store import Registry
 from quantlab.runs import RunStore
-from quantlab.walkforward import SealedPeriodError
+from quantlab.walkforward import SAME, SealedPeriodError
 from quantlab.workspace import HISTORY, Workspace
+
+REPEATED = 5  # last origins of each run that its model says again before anybody trusts it
 
 
 class UnknownOriginError(UserError, LookupError):
@@ -59,21 +61,7 @@ class Loaded:
             raise SealedPeriodError(f"origins from {sealed} on wait for a plan that nobody has opened")
         if last < begins:
             raise UnknownOriginError(f"{self.card.name} {self.card.version} says nothing before {begins}")
-        panels: dict[str, Panel] = {}  # experiments that read the same data share it
-        said: dict[str, Forecast] = {}
-
-        def panel_of(data: DataConfig) -> Panel:
-            alone = data.model_copy(update={"stacked": {}})
-            if (key := digest(alone)) not in panels:
-                panels[key] = _fitted_columns(self._space.panel(self.card.span, alone, last=last), self.card.assets)
-            panel = panels[key]
-            for label, sources in data.stacked.items():
-                panel = with_forecast(panel, label, average([said[name] for name in sources]))
-            return panel
-
-        for name, part in self.card.parts.items():
-            said[name] = self._said(name, part, panel_of(part.experiment.data))
-        plain = panel_of(DataConfig())
+        plain, _, said = self._everything(last)
 
         def seeds_of(name: str) -> list[Forecast]:
             first = np.searchsorted(plain.sessions, np.datetime64(self._first(self.card.parts[name])))
@@ -81,12 +69,51 @@ class Loaded:
 
         return plain, combine(self.card.method, plain, seeds_of)
 
+    def changed(self) -> tuple[str, ...]:
+        """The experiments whose models do not say again what their runs left written, together or one at a time.
+
+        Every digest can be right and the answers be others: with other tables, another library or another processor.
+        """
+        _, panels, _ = self._everything(self.card.last_origin)
+        found: list[str] = []
+        for name, part in self.card.parts.items():
+            panel = panels[name]
+            for run, model in zip(part.runs[self.card.span], self._models[name], strict=True):
+                written = self._runs.forecast(run, panel)
+                last_fit = np.datetime64(str(self._runs.record(run).fits[-1]["origins_from"]))
+                origins = written.origins[panel.sessions[written.origins] >= last_fit][-REPEATED:]
+                asked = [(panel, origins), (panel.until(int(origins[0])), origins[:1])]
+                if not all(
+                    _same(model.predict(seen, few), rows(written, int(few[0]), int(few[-1]))) for seen, few in asked
+                ):
+                    found.append(name)
+        return tuple(dict.fromkeys(found))
+
+    def _everything(self, last: date) -> tuple[Panel, dict[str, Panel], dict[str, Forecast]]:
+        """The panel of that day, the one that each experiment reads and all that each one says up to then."""
+        shared: dict[str, Panel] = {}  # experiments that read the same data do not assemble it twice
+        panels: dict[str, Panel] = {}
+        said: dict[str, Forecast] = {}
+
+        def assembled(data: DataConfig) -> Panel:
+            if (key := digest(data)) not in shared:
+                shared[key] = _fitted_columns(self._space.panel(self.card.span, data, last=last), self.card.assets)
+            return shared[key]
+
+        for name, part in self.card.parts.items():
+            data = part.experiment.data
+            panel = assembled(data.model_copy(update={"stacked": {}}))
+            for label, sources in data.stacked.items():
+                panel = with_forecast(panel, label, average([said[source] for source in sources]))
+            panels[name], said[name] = panel, self._said(name, part, panel)
+        return assembled(DataConfig()), panels, said
+
     def _said(self, name: str, part: Part, panel: Panel) -> Forecast:
         """Average of the seeds: what they left written up to the end of `panel`, and what they say of the rest."""
         end = panel.sessions[-1].item()
         written = [runs for runs in part.runs.values() if self._runs.record(runs[0]).first_origin <= end]
         past = concatenate([average([self._runs.forecast(run, panel) for run in runs]) for runs in written])
-        missing = np.arange(past.origins[-1] + 1, len(panel.sessions))
+        missing: Rows = np.arange(int(past.origins[-1]) + 1, len(panel.sessions))
         if not len(missing):
             return past
         return concatenate([past, average([model.predict(panel, missing) for model in self._models[name]])])
@@ -101,6 +128,13 @@ class Loaded:
         return min(self._runs.record(part.runs[span][0]).first_origin for span in spans)
 
 
+def _same(one: Forecast, two: Forecast) -> bool:
+    pairs = [(getattr(one, name), getattr(two, name)) for name in FIELDS]
+    if any((a is None) != (b is None) for a, b in pairs):
+        return False
+    return all(np.allclose(a, b, rtol=SAME, atol=1e-7, equal_nan=True) for a, b in pairs if a is not None)
+
+
 def _fitted_columns(panel: Panel, assets: tuple[str, ...]) -> Panel:
     """The panel with the columns of the fit, in its order: a model may keep numbers of each asset by its place.
 
@@ -110,8 +144,8 @@ def _fitted_columns(panel: Panel, assets: tuple[str, ...]) -> Panel:
     if panel.assets == assets:
         return panel
     place = {name: column for column, name in enumerate(panel.assets)}
-    here = np.asarray([column for column, name in enumerate(assets) if name in place])
-    there = np.asarray([place[name] for name in assets if name in place])
+    here = np.asarray([column for column, name in enumerate(assets) if name in place], np.int64)
+    there = np.asarray([place[name] for name in assets if name in place], np.int64)
 
     def move[T: np.generic](values: NDArray[T], nothing: float) -> NDArray[T]:
         out = np.full((len(values), len(assets)), nothing, values.dtype)
