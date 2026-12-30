@@ -57,10 +57,11 @@ Los contratos están en `src/quantlab/contracts/`. Un módulo que empieza por `_
 | Modelo | Se le pide un bloque entero y algunas de sus fechas sueltas; se repite; se guarda y se lee | Siempre los mismos números |
 | Modelo | Se ajusta con el panel de un día y con otro construido años después y cortado en ese día | Lo mismo: no aprende de quien aún no estaba en el universo |
 | Paso y sustituto | Se le corta el futuro | Nada del pasado cambia |
+| Sustituto | Se compara con el panel de verdad en todo lo que no son variables ni textos | Es igual: los precios y el universo deciden los resultados |
 | Fuente | Se lee su ficha | Tiene licencia, cita y una huella por archivo |
 | Orden | Se le pide `--help` | Se explica |
 
-`tests/traps/` guarda siete componentes mal hechos a propósito, uno por cada fallo que ya se ha visto. Si se te ocurre una forma nueva de ver el futuro que las pruebas no cazan, añade ahí la trampa y arregla la prueba.
+`tests/traps/` guarda componentes mal hechos a propósito, uno por cada fallo que ya se ha visto. Si se te ocurre una forma nueva de ver el futuro que las pruebas no cazan, añade ahí la trampa y arregla la prueba.
 
 ## Fallos que se repiten
 

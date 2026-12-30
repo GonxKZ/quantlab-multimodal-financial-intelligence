@@ -1,10 +1,11 @@
 """Rules that every component must meet. A new module is tested as soon as its file exists."""
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import fields, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -17,7 +18,7 @@ from quantlab.config import Refit, Schedule
 from quantlab.contracts.components import Command, PlaceboSpec, SourceSpec
 from quantlab.contracts.forecasts import FIELDS, Cleanliness, Forecast
 from quantlab.contracts.models import FitReport, FitWindow, Forecaster, ModelSpec, Runtime
-from quantlab.contracts.panel import HORIZONS, Panel, Rows, future_variance
+from quantlab.contracts.panel import HORIZONS, Documents, Panel, Rows, future_variance
 from quantlab.contracts.tables import MemoryTables, Table, TableError, check
 from quantlab.models.reference import ewma
 from quantlab.sessions import instant
@@ -34,6 +35,8 @@ SOURCES = discovery.names("quantlab.sources")
 COMMANDS = discovery.names("quantlab.commands")
 SEALED = date(2016, 10, 1)
 LATER = instant(np.datetime64("2030-01-01"))
+
+type Arrays = Mapping[str, np.ndarray[tuple[int, ...], np.dtype[Any]]]
 
 
 @pytest.fixture(scope="session")
@@ -69,6 +72,25 @@ def edited(tables: MemoryTables, table: Table, change: Callable[[pl.DataFrame], 
     """The same tables, with one of them changed."""
     frames = {name: tables.scan(name, LATER).collect() for name in tables.versions}
     return MemoryTables(frames | {table: change(frames[table])}, "edited")
+
+
+def arrays(part: Panel | Documents) -> Arrays:
+    """Every field that is an array. They are found, not listed: a new one is compared from its first day."""
+    values: dict[str, Any] = {field.name: getattr(part, field.name) for field in fields(part)}
+    return {name: values[name] for name in values if isinstance(values[name], np.ndarray)}
+
+
+def _same_panel(one: Panel, two: Panel) -> None:
+    assert (one.assets, one.symbols, one.kinds, one.market) == (two.assets, two.symbols, two.kinds, two.market)
+    assert (one.features.keys(), one.documents.keys()) == (two.features.keys(), two.documents.keys())
+    groups: list[tuple[str, Arrays, Arrays]] = [
+        ("", arrays(one), arrays(two)),
+        ("features.", one.features, two.features),
+        *((f"{kind}.", arrays(texts), arrays(two.documents[kind])) for kind, texts in one.documents.items()),
+    ]
+    for group, mine, other in groups:
+        for name, values in mine.items():
+            np.testing.assert_array_equal(values, other[name], err_msg=group + name)
 
 
 @pytest.mark.parametrize("name", FEATURES)
@@ -148,15 +170,12 @@ def _first(whole: Forecast, count: int) -> dict[str, np.ndarray[tuple[int, ...],
 
 @pytest.mark.parametrize("name", PLACEBOS)
 def test_a_substitute_does_not_know_the_future_either(panel: Panel, name: str) -> None:
-    spec, last = discovery.load("quantlab.placebos", name, PlaceboSpec), 500
-    one, two = spec.apply(panel.until(last), 0), spec.apply(panel, 0).until(last)
-    assert one.features.keys() == panel.features.keys()
-    for label, values in one.features.items():
-        np.testing.assert_array_equal(values, two.features[label])
-    for kind, texts in one.documents.items():
-        np.testing.assert_array_equal(texts.row, two.documents[kind].row)
-        np.testing.assert_array_equal(texts.vectors, two.documents[kind].vectors)
-    np.testing.assert_array_equal(one.variance, panel.until(last).variance)
+    spec, seen = discovery.load("quantlab.placebos", name, PlaceboSpec), panel.until(500)
+    broken = spec.apply(seen, 0)
+    _same_panel(broken, spec.apply(panel, 0).until(500))
+    assert broken.features.keys() == seen.features.keys()
+    # it breaks variables and texts: prices and universe decide the outcomes, and those are the same for everybody
+    _same_panel(replace(broken, features=seen.features, documents=seen.documents), seen)
 
 
 @pytest.mark.parametrize("name", SOURCES)
@@ -215,18 +234,19 @@ def test_a_model_never_holds_a_later_session(panel: Panel) -> None:
 
 
 def test_a_cut_panel_keeps_nothing_later(panel: Panel) -> None:
-    news, rows = panel.documents["filing"].row, len(panel.sessions)
+    news = panel.documents["filing"].row
     last = int(news[len(news) // 2]) - 1  # there is a text on the next day
-    cut = panel.until(last)
-    dated = [field.name for field in fields(Panel) if np.shape(getattr(panel, field.name))[:1] == (rows,)]
-    assert {"closes", "rank", "variance", "quality"} < set(dated)
-    for name in dated:
-        np.testing.assert_array_equal(getattr(cut, name), getattr(panel, name)[: last + 1], err_msg=name)
-    assert {len(values) for values in cut.features.values()} == {last + 1}
-    for kind, texts in cut.documents.items():
-        early = panel.documents[kind].row <= last
-        np.testing.assert_array_equal(texts.row, panel.documents[kind].row[early])
-        assert len(texts.column) == len(texts.vectors) == early.sum()
+    assert {"closes", "rank", "variance", "quality"} < arrays(panel).keys()
+    by_hand = replace(
+        panel,
+        **{name: values[: last + 1] for name, values in arrays(panel).items()},
+        features={name: values[: last + 1] for name, values in panel.features.items()},
+        documents={
+            kind: replace(texts, **{name: values[texts.row <= last] for name, values in arrays(texts).items()})
+            for kind, texts in panel.documents.items()
+        },
+    )
+    _same_panel(panel.until(last), by_hand)
 
 
 class Cheat(ewma.Ewma):
@@ -377,11 +397,15 @@ def test_a_stored_forecast_can_be_the_offset_of_a_network(panel: Panel) -> None:
 
 def test_a_delay_moves_what_is_known_and_not_the_prices(panel: Panel) -> None:
     late = delayed(panel, 1)
-    np.testing.assert_array_equal(late.variance, panel.variance)
+    _same_panel(replace(late, features=panel.features, documents=panel.documents), panel)
     for name, values in late.features.items():
+        assert np.isnan(values[0]).all()
         np.testing.assert_array_equal(values[1:], panel.features[name][:-1])
-    texts = panel.documents["filing"]
-    assert late.documents["filing"].row.tolist() == [row + 1 for row in texts.row if row + 1 < len(panel.sessions)]
+    for kind, texts in panel.documents.items():
+        still = texts.row + 1 < len(panel.sessions)
+        np.testing.assert_array_equal(late.documents[kind].row, texts.row[still] + 1)
+        np.testing.assert_array_equal(late.documents[kind].column, texts.column[still])
+        np.testing.assert_array_equal(late.documents[kind].vectors, texts.vectors[still])
 
 
 def test_a_walk_goes_on_where_it_was_cut(panel: Panel) -> None:

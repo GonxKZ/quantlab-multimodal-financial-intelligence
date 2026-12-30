@@ -1,4 +1,4 @@
-"""Seven components that cheat. The battery has to find each one by its file and fail it, with nobody pointing at it."""
+"""Components that cheat. The battery has to find each one by its file and fail it, with nobody pointing at it."""
 
 import re
 import shutil
@@ -17,6 +17,8 @@ CAUGHT_BY = {
     "models/reference/learns_from_everyone": "test_a_model_learns_nothing_from_a_company_that_enters_later",
     "models/reference/reads_ahead": "test_a_model_keeps_its_contract",
     "placebos/filings/shuffles_history": "test_a_substitute_does_not_know_the_future_either",
+    "placebos/filings/shuffles_owners": "test_a_substitute_does_not_know_the_future_either",
+    "placebos/market/brings_forward": "test_a_substitute_does_not_know_the_future_either",
     "postprocess/unresolved": "test_a_step_only_uses_outcomes_that_were_known",
     "sources/no_digest": "test_a_source_has_a_card_and_every_file_a_digest",
 }

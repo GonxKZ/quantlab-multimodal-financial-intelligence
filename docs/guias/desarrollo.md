@@ -55,7 +55,7 @@ Ninguna ruta está escrita en el código.
 ## Pruebas
 
 - Las de contrato (`tests/test_contracts.py`) descubren los componentes y los atacan. Se explican en [Añadir un componente](nuevo-componente.md).
-- `tests/test_traps.py` comprueba que las de contrato cazan siete componentes tramposos.
+- `tests/test_traps.py` comprueba que las de contrato cazan a los componentes tramposos de `tests/traps/`.
 - `tests/test_boundaries.py` lee quién importa a quién.
 - Casi todas trabajan con el mercado inventado. Una prueba no descarga nada, salvo que lleve la marca `network`.
 - Escribe primero la prueba que falla y mírala fallar.
