@@ -3,7 +3,7 @@
 The split, the dividend and the company that stops trading are in `test_contracts.py`.
 """
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -108,3 +108,21 @@ def test_a_corrected_figure_is_not_known_before_its_correction(years: MemoryTabl
     seen = panel.features["macro.release.rtdsm/payrolls/value"][inside, 0]
     assert len(seen) > 15
     np.testing.assert_allclose(seen, first["value"], rtol=1e-6)
+
+
+@pytest.mark.parametrize(("month", "changes"), [(10, False), (20, True)], ids=["an older month", "the newest month"])
+def test_a_correction_that_comes_alone_only_counts_for_the_newest_month(
+    years: MemoryTables, panel: Panel, month: int, *, changes: bool
+) -> None:
+    figures = everything(years, Table.MACRO_OBSERVATION)
+    months = figures["event_at"].unique().sort()
+    first_told = figures.filter(pl.col("event_at") == months[20])["available_at"].min()
+    assert isinstance(first_told, datetime)
+    moment = pl.lit(first_told + timedelta(days=9))
+    alone = figures.filter(pl.col("event_at") == months[month]).head(1)
+    alone = alone.with_columns(value=pl.lit(999.0), available_at=moment, published_at=moment)
+    frames = {table: everything(years, table) for table in years.versions}
+    tables = MemoryTables(frames | {Table.MACRO_OBSERVATION: figures.vstack(alone)}, "corrected")
+    other = assemble(tables, date(2010, 1, 4), date(2016, 12, 30), "SPX", ["macro.release"]).features
+    same = [np.array_equal(values, other[name], equal_nan=True) for name, values in panel.features.items()]
+    assert same == [not changes] * 2
