@@ -17,6 +17,7 @@ from quantlab.config import (
     Schedule,
     SearchConfig,
     Settings,
+    environment,
     named,
     read,
 )
@@ -71,10 +72,7 @@ class Workspace:
     @classmethod
     def open(cls, settings: Settings | None = None, data_version: str | None = None) -> "Workspace":
         """From the environment. The service asks for the newest data; a study, always for the one of its protocol."""
-        try:
-            settings = settings or Settings()
-        except ValidationError as error:
-            raise ConfigError(f"the variables that start with QUANTLAB_: {error}") from error
+        settings = settings or environment()
         protocol = read(settings.configs / "protocol.toml", Protocol)
         reader = load("quantlab.readers", protocol.reader, ReaderSpec)
         tables = reader.open(data_version or protocol.data_version, settings.data)

@@ -49,7 +49,8 @@ def test_newer_data_do_not_touch_the_protocol(environment: Path) -> None:
 @pytest.mark.parametrize(
     ("name", "value", "message"),
     [
-        ("QUANTLAB_THREADS", "many", "threads"),
+        ("QUANTLAB_THREADS", "many", "^QUANTLAB_THREADS: Input should be a valid integer"),
+        ("QUANTLAB_DEVICE", "tpu", "^QUANTLAB_DEVICE: Input should be 'cpu' or 'cuda'$"),
         ("QUANTLAB_CONFIGS", "nowhere", "nowhere/protocol.toml: No such file"),
     ],
 )

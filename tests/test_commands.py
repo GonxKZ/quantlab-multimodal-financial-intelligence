@@ -122,6 +122,17 @@ def test_a_mistake_in_a_file_is_explained_without_a_trace(
     assert message in said
 
 
+@pytest.mark.parametrize("order", ["demo", "run reference.ewma --span A", "search reference.log_har --span A"])
+def test_a_wrong_variable_is_one_line_in_every_command(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], order: str
+) -> None:
+    monkeypatch.setenv("QUANTLAB_THREADS", "x")
+    assert main(order.split()) == 1
+    said = capsys.readouterr()
+    assert (said.out, said.err.count("\n")) == ("", 1)
+    assert said.err.startswith("error: QUANTLAB_THREADS: ")
+
+
 def test_a_folder_without_configuration_says_so(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

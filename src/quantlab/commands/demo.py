@@ -18,7 +18,7 @@ def run(arguments: Namespace) -> int:
     import numpy as np
 
     from quantlab import demo
-    from quantlab.config import Settings
+    from quantlab.config import environment
     from quantlab.contracts.panel import HORIZONS, AssetKind, Matrix, future_variance
     from quantlab.evaluation.losses import qlike
     from quantlab.experiments import run_all
@@ -26,8 +26,8 @@ def run(arguments: Namespace) -> int:
 
     losses: dict[str, Matrix] = {}
     with TemporaryDirectory(prefix="quantlab-") as folder:
-        settings = Settings(configs=Path(demo.__file__).parent, runs=Path(folder, "runs"), results=Path(folder))
-        space = Workspace.open(settings, data_version=str(arguments.seed))
+        places = {"configs": Path(demo.__file__).parent, "runs": Path(folder, "runs"), "results": Path(folder)}
+        space = Workspace.open(environment().model_copy(update=places), data_version=str(arguments.seed))
         panel, window = space.panel("B"), space.protocol.scored["B"]
         outcome = np.stack([future_variance(panel, horizon).value for horizon in HORIZONS], -1)
         scored = space.protocol.scored_rows(panel, "B")

@@ -12,7 +12,7 @@ from random import Random
 from typing import Final, Literal, Self, cast, get_args
 
 import numpy as np
-from pydantic import Field, JsonValue, SecretStr, model_validator
+from pydantic import Field, JsonValue, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from quantlab import sessions
@@ -42,6 +42,15 @@ class Settings(BaseSettings):
     port: int = 8000
     api_key: SecretStr | None = None
     sec_contact: SecretStr | None = None  # only the direct download from the SEC asks for it; off by default
+
+
+def environment() -> Settings:
+    """The settings of this machine. A variable with a wrong value is a mistake of whoever typed it, not of the code."""
+    try:
+        return Settings()
+    except ValidationError as error:
+        wrong = [f"QUANTLAB_{'_'.join(map(str, each['loc'])).upper()}: {each['msg']}" for each in error.errors()]
+        raise ConfigError("; ".join(wrong)) from error
 
 
 class Refit(Strict):
