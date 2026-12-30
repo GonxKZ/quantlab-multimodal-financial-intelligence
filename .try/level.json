@@ -1,0 +1,9 @@
+[
+ {"name": "level: no module", "file": "quantlab/postprocess/level.py", "old": "", "new": null, "tests": "tests/postprocess/test_level.py"},
+ {"name": "level: one session too early", "file": "quantlab/postprocess/_resolved.py", "old": "origins - horizon, side", "new": "origins - horizon + 1, side", "tests": "tests/postprocess/test_level.py tests/test_contracts.py -k level"},
+ {"name": "level: 249 of 250", "file": "quantlab/postprocess/level.py", "old": "last: int = 250", "new": "last: int = 249", "tests": "tests/postprocess/test_level.py"},
+ {"name": "level: least 199", "file": "quantlab/postprocess/level.py", "old": "least: int = 200", "new": "least: int = 199", "tests": "tests/postprocess/test_level.py"},
+ {"name": "class: columns of later companies", "file": "quantlab/postprocess/_resolved.py", "old": "giving = member & has & there", "new": "giving = has & there", "tests": "tests/postprocess/test_level.py"},
+ {"name": "class: stocks and funds together", "file": "quantlab/postprocess/_resolved.py", "old": "giving = member & has & there", "new": "giving = member & has", "tests": "tests/postprocess/test_level.py"},
+ {"name": "ended: outcomes of the contract", "file": "quantlab/postprocess/level.py", "old": "ended_variance(panel, horizon), forecast", "new": "np.concatenate([np.full((horizon, len(panel.assets)), np.nan), __import__('quantlab.contracts.panel', fromlist=['x']).future_variance(panel, horizon).value[:-horizon]]), forecast", "tests": "tests/postprocess/test_level.py"}
+]

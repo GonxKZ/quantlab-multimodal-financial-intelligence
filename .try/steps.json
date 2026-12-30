@@ -1,0 +1,12 @@
+[
+ {"name": "history: no module", "file": "quantlab/postprocess/filtered_history.py", "old": "", "new": null, "tests": "tests/postprocess/test_filtered_history.py"},
+ {"name": "conformal: no module", "file": "quantlab/postprocess/conformal.py", "old": "", "new": null, "tests": "tests/postprocess/test_conformal.py"},
+ {"name": "resolved one session early", "file": "quantlab/postprocess/_resolved.py", "old": "origins - horizon, side", "new": "origins - horizon + 1, side", "tests": "tests/postprocess/test_filtered_history.py"},
+ {"name": "resolved one session early (conformal)", "file": "quantlab/postprocess/_resolved.py", "old": "origins - horizon, side", "new": "origins - horizon + 1, side", "tests": "tests/postprocess/test_conformal.py"},
+ {"name": "history: 999 residuals", "file": "quantlab/postprocess/filtered_history.py", "old": "last: int = 1000", "new": "last: int = 999", "tests": "tests/postprocess/test_filtered_history.py"},
+ {"name": "history: tail counts one more", "file": "quantlab/postprocess/filtered_history.py", "old": "/ (tails + 1)", "new": "/ (tails + 2)", "tests": "tests/postprocess/test_filtered_history.py"},
+ {"name": "history: no class", "file": "quantlab/postprocess/filtered_history.py", "old": "with_class(shape, panel, forecast.origins)", "new": "shape", "tests": "tests/postprocess/test_filtered_history.py"},
+ {"name": "conformal: the other sign", "file": "quantlab/postprocess/conformal.py", "old": "asked[:, k] += params", "new": "asked[:, k] -= params", "tests": "tests/postprocess/test_conformal.py"},
+ {"name": "conformal: no limit", "file": "quantlab/postprocess/conformal.py", "old": "FURTHEST = 0.001", "new": "FURTHEST = 0.00001", "tests": "tests/postprocess/test_conformal.py"},
+ {"name": "conformal: the shortfall stays", "file": "quantlab/postprocess/conformal.py", "old": "shortfall=_moved(forecast, said)", "new": "shortfall=forecast.shortfall", "tests": "tests/postprocess/test_conformal.py"}
+]
