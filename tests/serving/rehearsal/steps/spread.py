@@ -23,9 +23,8 @@ def create(params: Params) -> Step:
         if forecast.variance is None:
             raise ValueError("the spread comes from the variance, and this method does not give it")
         deviation = params.width * np.sqrt(forecast.variance)[..., None]
-        below = np.asarray(
-            norm.pdf(norm.ppf(ALPHAS)) / ALPHAS
-        )  # mean of a normal below its own quantile, in deviations
+        # mean of a normal below its own quantile, in deviations
+        below = np.asarray(norm.pdf(norm.ppf(ALPHAS)), np.float64) / np.asarray(ALPHAS)
         return replace(
             forecast,
             quantiles=(deviation * np.asarray(norm.ppf(LEVELS))).astype(np.float32),

@@ -1,7 +1,7 @@
 """Prices that are not all there, or not only once, stop the forecasts and say why."""
 
 from collections.abc import Callable, Mapping
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import polars as pl
@@ -24,7 +24,7 @@ class Unchecked:
 
     def __init__(self, tables: MemoryTables, change: Change) -> None:
         self._tables = tables
-        self._bars = change(tables.scan(Table.DAILY_BAR, datetime.max).collect())
+        self._bars = change(tables.scan(Table.DAILY_BAR, datetime(2017, 1, 1, tzinfo=UTC)).collect())
 
     @property
     def version(self) -> str:
@@ -55,9 +55,15 @@ def edited(day: date, **changes: float | None) -> Change:
     )
 
 
-@pytest.mark.parametrize("day", [date(2016, 3, 10), date(2015, 11, 27), date(2014, 6, 2)])
+@pytest.mark.parametrize("day", [date(2016, 3, 10), date(2015, 11, 27), date(2015, 1, 2)])
 def test_whole_prices_have_nothing_to_say(market: MemoryTables, day: date) -> None:
     assert faults(market, "ETF0", day, RULES) == ()
+
+
+def test_a_history_shorter_than_what_the_features_read_is_a_gap(market: MemoryTables) -> None:
+    """The invented market opens on 2014-01-02."""
+    (fault,) = faults(market, "ETF0", date(2014, 12, 30), RULES)
+    assert (fault.kind, fault.detail) == ("missing", "there are no prices in 1 session: 2013-12-31")
 
 
 def test_the_last_session_has_not_arrived(market: MemoryTables) -> None:

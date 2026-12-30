@@ -33,8 +33,3 @@ class Card(Strict):
     last_origin: date  # last forecast that its runs left written: the ones after it come from the last fit
     permit_sha256: str | None  # plan that opened the test period, when its runs entered it
     metrics: dict[str, float]  # of the whole method in the scored window; empty in the test period
-
-    @property
-    def barred(self) -> tuple[str, ...]:
-        """The experiments whose licence does not let anybody serve the version, the ones that feed others included."""
-        return tuple(name for name, part in self.parts.items() if not part.model.servable)

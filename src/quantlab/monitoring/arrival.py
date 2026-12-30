@@ -12,6 +12,7 @@ from quantlab.contracts.tables import TABLES, Quality, Table, TableReader
 from quantlab.monitoring.rules import Arrival
 
 PRICES: Final = ("open", "high", "low", "close")
+ROUNDING: Final = 1e-6  # relative: a close that is the highest price of its day may differ in the last decimal
 
 
 class Fault(Strict):
@@ -42,8 +43,8 @@ def faults(tables: TableReader, market: str, origin: date, rules: Arrival) -> tu
     if gaps:
         found.append(Fault(kind="missing", detail=f"there are no prices in {_listed(gaps)}"))
     empty = pl.any_horizontal(pl.col(*PRICES, "volume").is_null() | pl.col(*PRICES, "volume").is_nan())
-    crossed = (pl.col("low") > pl.min_horizontal("open", "close")) | (
-        pl.col("high") < pl.max_horizontal("open", "close")
+    crossed = (pl.col("low") > pl.min_horizontal("open", "close") * (1 + ROUNDING)) | (
+        pl.col("high") < pl.max_horizontal("open", "close") * (1 - ROUNDING)
     )
     unmarked = (pl.col("quality") & int(Quality.RANGE_INVALID)) == 0
     impossible = pl.any_horizontal(pl.col(*PRICES) <= 0) | (pl.col("volume") < 0) | (crossed & unmarked)
