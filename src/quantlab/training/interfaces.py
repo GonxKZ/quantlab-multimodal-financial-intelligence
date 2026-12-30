@@ -103,4 +103,4 @@ class NeuralParams[P: Strict](Strict):
     @model_validator(mode="before")
     @classmethod
     def _usual_network(cls, values: object) -> object:
-        return {"network": {}} | cast("dict[str, Any]", values) if isinstance(values, dict) else values
+        return {"network": {}, **cast("dict[str, Any]", values)} if isinstance(values, dict) else values

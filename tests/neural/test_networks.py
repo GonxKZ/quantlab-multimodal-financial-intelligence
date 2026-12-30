@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pytest
@@ -14,6 +15,7 @@ from quantlab.config import ExperimentConfig, SearchConfig, expand, read
 from quantlab.contracts.models import FitReport, FitWindow, Runtime, Strict
 from quantlab.contracts.panel import HORIZONS, Compact, Panel, Rows, future_variance
 from quantlab.evaluation.losses import qlike
+from quantlab.models.neural.tcn import Tcn
 from quantlab.models.reference import ewma
 from quantlab.training import inputs
 from quantlab.training.forecaster import NeuralForecaster
@@ -26,14 +28,14 @@ WINDOW, LATER = FitWindow(0, 499), np.arange(500, 600)
 LEARNING = {"epochs": 12, "learning_rate": 0.02}
 
 
-def built(name: str, training: Mapping[str, object], **settings: object) -> NeuralForecaster[Strict]:
+def built(
+    name: str, training: Mapping[str, object], network: Mapping[str, object] | None = None, **settings: object
+) -> NeuralForecaster[Strict]:
     """The smallest version of a network, with some settings changed."""
     spec = models.get(f"neural.{name}")
     usual = spec.smoke.model_dump()
-    network = usual["network"] | settings.pop("network", {})
-    model = spec.build({"network": network, "training": usual["training"] | dict(training), **settings}, Runtime())
-    assert isinstance(model, NeuralForecaster)
-    return model
+    changed = {"network": usual["network"] | dict(network or {}), "training": usual["training"] | dict(training)}
+    return cast("NeuralForecaster[Strict]", spec.build(changed | settings, Runtime()))
 
 
 def fitted(model: NeuralForecaster[Strict], panel: Panel) -> FitReport:
@@ -130,17 +132,18 @@ def test_every_loss_learns_the_same_signal(loss: str, planted: Panel) -> None:
 def test_a_convolution_never_looks_ahead(planted: Panel) -> None:
     model = built("tcn", {})
     fitted(model, planted)
-    states, history = getattr(model.network, "states"), everybody(model, planted, 500).history  # noqa: B009
+    network, history = model.network, everybody(model, planted, 500).history
+    assert isinstance(network, Tcn)
     changed = history.clone()
     changed[:, 12:] += 1
     with torch.no_grad():
-        before, after = states(history), states(changed)
+        before, after = network.states(history), network.states(changed)
     torch.testing.assert_close(before[:, :12], after[:, :12], rtol=0, atol=0)
     assert (before[:, 12:] != after[:, 12:]).any(-1).all()
     earliest = history.clone()
     earliest[:, 0] += 1
     with torch.no_grad():
-        assert (states(earliest)[:, -1] != before[:, -1]).any()  # and the last state reaches the whole context
+        assert (network.states(earliest)[:, -1] != before[:, -1]).any()  # and the last state reaches the whole context
 
 
 def test_the_order_of_the_assets_does_not_matter_and_a_gap_tells_nobody_anything(planted: Panel) -> None:
@@ -178,8 +181,8 @@ def test_the_networks_of_blocks_only_read_the_variance(name: str, planted: Panel
     assert not torch.equal(usual, moved)
 
 
-@pytest.mark.parametrize(("name", "settings"), [("tft", {}), ("linear", {"network": {"calendar": True}})])
-def test_the_timetable_and_the_slow_variables_are_read(name: str, settings: dict[str, object], noise: Panel) -> None:
+@pytest.mark.parametrize(("name", "network"), [("tft", {}), ("linear", {"calendar": True})])
+def test_the_timetable_and_the_slow_variables_are_read(name: str, network: dict[str, object], noise: Panel) -> None:
     """The variance of a Friday is known in advance, and a slow variable tells the level of the next weeks."""
     rng = np.random.default_rng(1)
     level = np.repeat(rng.choice([-0.7, 0.7], 40), 20)[: len(noise.sessions), None]
@@ -189,7 +192,7 @@ def test_the_timetable_and_the_slow_variables_are_read(name: str, settings: dict
     panel = replace(noise, variance=variance, features={**noise.features, "macro.made/value": slow})
     gains = list[NDArray[np.float64]]()
     for given in ({}, {"slow": {"macro": ["macro."]}}):
-        model = built(name, LEARNING, offset="base", **settings, **given)
+        model = built(name, LEARNING, network, offset="base", **given)
         fitted(model, panel)
         gains.append(scored(said(model, panel), panel))
         fridays = friday[LATER + 1]

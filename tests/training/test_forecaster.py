@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import fields, replace
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pytest
@@ -43,9 +44,8 @@ def gru(training: Mapping[str, object] | None = None, **settings: object) -> Neu
     """The smallest recurrent network, with some settings changed."""
     spec = models.get("neural.gru")
     usual = spec.smoke.training.model_dump()
-    model = spec.build({"network": {"width": 8}, "training": usual | dict(training or {}), **settings}, Runtime())
-    assert isinstance(model, NeuralForecaster)
-    return model
+    asked = {"network": {"width": 8}, "training": usual | dict(training or {}), **settings}
+    return cast("NeuralForecaster[Strict]", spec.build(asked, Runtime()))
 
 
 def fitted(panel: Panel, training: Mapping[str, object] | None = None, seed: int = 0) -> tuple[FitReport, Forecast]:
@@ -172,14 +172,14 @@ def test_who_learns_logarithms_answers_with_a_mean(small_panel: Panel) -> None:
     """exp(m + s^2 / 2), with the errors of its own fit: the median alone would fall short every day."""
     model = gru(SHORT | {"loss": "mse_log"})
     model.fit(small_panel.until(400), WINDOW, HORIZONS, seed=0)
-    half = model.head.half.clone()
-    assert (half > 0.05).all()
+    owed = model.head.owed.clone()
+    assert (owed > 0.05).all()
     with_errors = model.predict(small_panel.until(419), LATER).variance
-    model.head.half.zero_()
+    model.head.owed.zero_()
     without = model.predict(small_panel.until(419), LATER).variance
     assert with_errors is not None
     assert without is not None
-    np.testing.assert_allclose((with_errors / without)[0, 0], np.exp(half.numpy()), rtol=1e-5)
+    np.testing.assert_allclose((with_errors / without)[0, 0], np.exp(owed.numpy()), rtol=1e-5)
 
 
 def test_a_day_without_a_forecast_to_correct_has_no_answer(small_panel: Panel) -> None:
@@ -191,11 +191,11 @@ def test_a_day_without_a_forecast_to_correct_has_no_answer(small_panel: Panel) -
     assert all(np.isnan(getattr(early, name)).all() for name in FIELDS)
 
 
-def test_a_company_that_never_was_in_the_universe_teaches_nothing(small_panel: Panel) -> None:
-    outside = ~small_panel.members[: WINDOW.last + 1].any(0) & np.isfinite(small_panel.variance[: WINDOW.last]).any(0)
-    assert outside.any()
-    broken = replace(small_panel, variance=np.where(outside, small_panel.variance * 50, small_panel.variance))
-    assert fitted(small_panel)[0].curves == fitted(broken)[0].curves
+def test_who_is_not_in_the_universe_teaches_nothing(small_panel: Panel) -> None:
+    first = np.arange(len(small_panel.assets)) == 0
+    without = replace(small_panel, members=small_panel.members & ~first)
+    wild = replace(without, variance=np.where(first, small_panel.variance * 50, small_panel.variance))
+    assert fitted(wild)[0].curves == fitted(without)[0].curves != fitted(small_panel)[0].curves
 
 
 @pytest.mark.gpu

@@ -33,14 +33,14 @@ type Fields = dict[str, NDArray[np.float64]]
 
 
 class Head(nn.Module):
-    """Only the variance. Who learns logarithms predicts their mean, and still owes `half` of their variance."""
+    """Only the variance. A fit in logarithms predicts their mean, and `owed` turns it into the mean of the variance."""
 
     shapes: ClassVar[Mapping[str, tuple[int, ...]]] = {"variance": ()}
-    half: Tensor
+    owed: Tensor  # [H] half the variance of the errors of the fit; zero for every other loss
 
     def __init__(self, width: int) -> None:
         super().__init__()
-        self.register_buffer("half", torch.zeros(len(HORIZONS)))
+        self.register_buffer("owed", torch.zeros(len(HORIZONS)))
 
     def forward(self, state: Tensor, log_variance: Tensor) -> dict[str, Tensor]:
         """What the loss needs, [B, H] each one."""
@@ -48,7 +48,7 @@ class Head(nn.Module):
 
     def fields(self, said: Mapping[str, Tensor]) -> Fields:
         """What a `Forecast` carries, with the shapes of `shapes` behind [B, H]."""
-        return {"variance": _numbers(torch.exp(said["log_variance"] + self.half))}
+        return {"variance": _numbers(torch.exp(said["log_variance"] + self.owed))}
 
 
 class Normal(Head):

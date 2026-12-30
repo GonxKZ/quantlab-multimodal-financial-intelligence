@@ -88,7 +88,7 @@ def test_the_crps_of_the_t_is_the_area_between_two_distributions(seen: float, va
 @given(st.floats(-1e3, 1e3), st.floats(2.05, 1e4))
 def test_the_distribution_of_the_t_is_right_from_one_tail_to_the_other(z: float, degrees: float) -> None:
     ours = losses.central_mass(numbers(z), numbers(degrees)).item()
-    assert ours == pytest.approx(2 * stats.t.cdf(z, degrees) - 1, abs=1e-9)
+    assert ours == pytest.approx(2 * stats.t.cdf(z, degrees) - 1, abs=1e-8)
 
 
 @given(st.lists(st.floats(-0.3, 0.3), min_size=len(LEVELS), max_size=len(LEVELS)), st.floats(-0.3, 0.3))
@@ -101,9 +101,12 @@ def test_pinball_is_the_quantile_loss_done_by_hand(values: list[float], seen: fl
     assert ours.item() == pytest.approx(sum(by_hand) / len(LEVELS), abs=1e-12)
 
 
+@pytest.mark.parametrize("name", ["nll_normal", "nll_t", "crps_t"])
 @pytest.mark.parametrize(("seen", "variance", "degrees"), CASES)
-def test_the_gradient_of_a_density_is_the_slope_of_its_loss(seen: float, variance: float, degrees: float) -> None:
-    said = tuple(numbers(value).requires_grad_() for value in (math.log(variance), 0.02, degrees))
-    for loss in (losses.nll_t, losses.crps_t):
-        assert torch.autograd.gradcheck(lambda *parts, loss=loss: loss(numbers(seen), *parts), said, atol=1e-5)
-    assert torch.autograd.gradcheck(lambda *parts: losses.nll_normal(numbers(seen), *parts), said[:2], atol=1e-5)
+def test_the_gradient_is_the_slope_of_the_loss(name: str, seen: float, variance: float, degrees: float) -> None:
+    said = [numbers(value).requires_grad_() for value in (math.log(variance), 0.02, degrees)]
+
+    def score(*parts: Tensor) -> Tensor:
+        return losses.LOSSES[name].score(numbers(seen), *parts)
+
+    assert torch.autograd.gradcheck(score, said[:2] if name == "nll_normal" else said, atol=1e-5)

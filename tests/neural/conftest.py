@@ -26,9 +26,9 @@ def noise(small_panel: Panel) -> Panel:
     moves = np.where(missing, np.nan, 1e-2 * rng.standard_normal(shape))
     truth = np.broadcast_to(1e-4 * np.asarray(HORIZONS), (*shape, len(HORIZONS))).astype(np.float32)
     said = Forecast(
-        origins=np.arange(shape[0]),
+        origins=np.arange(len(small_panel.sessions)),
         horizons=HORIZONS,
-        cleanliness=np.full(shape[0], Cleanliness.BUILT.value),
+        cleanliness=np.full(len(small_panel.sessions), Cleanliness.BUILT.value),
         variance=truth,
     )
     return with_forecast(replace(small_panel, variance=chance, returns=moves), "base", said)

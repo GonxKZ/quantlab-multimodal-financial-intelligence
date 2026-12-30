@@ -10,6 +10,7 @@ from quantlab.contracts.models import FitWindow, Strict
 from quantlab.contracts.panel import HORIZONS, Compact, Panel
 from quantlab.errors import ConfigError
 from quantlab.training import inputs
+from quantlab.training._tensors import tensor
 from quantlab.training.interfaces import OWN, NeuralParams
 
 CPU = torch.device("cpu")
@@ -71,7 +72,7 @@ def test_a_batch_is_what_was_known_at_each_origin(small_panel: Panel) -> None:
     assert batch.history.shape == (2, 21, 4)
     torch.testing.assert_close(batch.history[1], loaded.history[180:201, 3])
     torch.testing.assert_close(batch.slow["made"][0], loaded.slow["made"][30, 1])
-    level = torch.from_numpy(panel.features["level"][[30, 200], [1, 3]])
+    level = tensor(panel.features["level"][[30, 200], [1, 3]], CPU)
     torch.testing.assert_close(batch.offset, level[:, None].expand(-1, 21))
 
 
@@ -94,7 +95,7 @@ def test_the_timetable_is_the_one_that_was_announced() -> None:
     assert (marks[..., :5].sum(-1) == 1).all()
     weekday = marks[..., :5].argmax(-1)
     assert weekday[0, :6].tolist() == [4, 0, 1, 2, 3, 4]
-    assert np.flatnonzero(marks[0, :, 5]).tolist() == [0]
+    assert np.flatnonzero(marks[0, :, 5]).tolist() == [0, 19]  # that Friday and the eve of Christmas
     assert np.flatnonzero(marks[0, :, 6]).tolist() == []
     assert weekday[1, :3].tolist() == [0, 1, 2]  # nobody expected that the exchange would close on two of them
     december = inputs.timetable(np.array(["2015-12-28"], "datetime64[D]"))[0]

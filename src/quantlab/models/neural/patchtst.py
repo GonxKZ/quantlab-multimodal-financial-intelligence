@@ -1,5 +1,7 @@
 """PatchTST (Nie et al., 2023): each channel on its own, cut into stretches that ask each other."""
 
+import math
+
 import torch
 from pydantic import Field
 from torch import Tensor, nn
@@ -23,8 +25,8 @@ class PatchTst(Network):
 
     def __init__(self, params: Params, sizes: Sizes) -> None:
         super().__init__()
-        patches = sizes.length // params.patch
-        self.patch, self.seen = params.patch, patches * params.patch
+        patches = sizes.length // params.patch  # the oldest sessions that do not fill one are left out
+        self.shape = patches, params.patch
         self.width = sizes.channels * patches * params.width
         self.embed = nn.Linear(params.patch, params.width)
         self.place = nn.Parameter(torch.randn(patches, params.width) / params.width**0.5)
@@ -36,11 +38,8 @@ class PatchTst(Network):
         self.path = quiet(self.width, STEPS)
 
     def forward(self, batch: Batch) -> tuple[Tensor, Tensor]:
-        channels = batch.history[:, -self.seen :].transpose(
-            1, 2
-        )  # the oldest sessions that fill no stretch are left out
-        patches = channels.flatten(0, 1).unflatten(-1, (-1, self.patch))
-        told = self.norm(self.layers(self.embed(patches) + self.place))
+        channels = batch.history[:, -math.prod(self.shape) :].transpose(1, 2)
+        told = self.norm(self.layers(self.embed(channels.reshape(-1, *self.shape)) + self.place))
         state = self.drop(told.reshape(len(batch.history), -1))
         return self.path(state), state
 

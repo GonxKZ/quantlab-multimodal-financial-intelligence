@@ -3,19 +3,19 @@
 import json
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
-from pydantic import JsonValue
 from torch import Tensor, nn
 
 from quantlab.contracts.forecasts import Cleanliness, Forecast
 from quantlab.contracts.models import FitReport, FitWindow, ModelSpec, Runtime, Strict
 from quantlab.contracts.panel import HORIZONS, Compact, Mask, Matrix, Panel, Rows, future_return, future_variance
 from quantlab.errors import ConfigError
-from quantlab.training._tensors import load, save, set_seed, set_threads, tensor
+from quantlab.training._tensors import backward, load, numbers, save, set_seed, set_threads, step, tensor
 from quantlab.training.heads import Head
 from quantlab.training.inputs import Inputs, Places, Reading, arrange, corrected, hold_out, with_own
 from quantlab.training.interfaces import Network, NetworkSpec, NeuralParams, TrainingParams
@@ -23,6 +23,16 @@ from quantlab.training.losses import LOSSES, mse_log
 
 SMOKE = TrainingParams(context=21, batch=256, epoch_windows=1024, epochs=2)  # what the contract tests can afford
 MOMENTUM = 0.9  # of plain gradient descent; AdamW keeps its own averages
+
+
+@dataclass(frozen=True, slots=True)
+class Lesson:
+    """What a fit learns from, on the device."""
+
+    inputs: Inputs
+    truth: Tensor  # [T, N, H] in the terms of the loss
+    taught: Places
+    judged: Places | None  # by these it stops, when it may stop
 
 
 class NeuralForecaster[P: Strict]:
@@ -50,6 +60,10 @@ class NeuralForecaster[P: Strict]:
 
     def fit(self, panel: Panel, window: FitWindow, horizons: tuple[int, ...], seed: int) -> FitReport:
         set_seed(seed)
+        return self.learn(self.prepare(panel, window))
+
+    def prepare(self, panel: Panel, window: FitWindow) -> Lesson:
+        """Everything that a fit reads, on the device, and a new network of that size."""
         training, panel = self.params.training, with_own(panel)
         self.build(Reading.of(panel, window, self.params))
         path, outcome = corrected(panel, self.params.offset), self._outcome(panel, window)
@@ -58,17 +72,11 @@ class NeuralForecaster[P: Strict]:
         there[: window.first + training.context] = there[window.last + 1 :] = False
         known = np.isfinite(outcome).all(-1) & there
         taught, judged = (known, None) if training.patience is None else hold_out(known)
-        inputs = self.reading.load(panel, path, training.context, self.device)
-        truth = tensor(np.nan_to_num(outcome).astype(np.float32), self.device)
-        details, curves = self._learn(
-            inputs, truth, self._places(there, taught), None if judged is None else self._places(there, judged)
-        )
-        return FitReport(
-            parameters=sum(weights.numel() for weights in self.parts.parameters()),
-            details={"windows": int(taught.sum()), **details},
-            curves=curves,
-            precision="float32",
-            deterministic=self.device.type == "cpu",
+        return Lesson(
+            inputs=self.reading.load(panel, path, training.context, self.device),
+            truth=tensor(np.nan_to_num(outcome).astype(np.float32), self.device),
+            taught=self._places(there, taught),
+            judged=None if judged is None else self._places(there, judged).spread(training.epoch_windows),
         )
 
     def _outcome(self, panel: Panel, window: FitWindow) -> Matrix:
@@ -88,41 +96,38 @@ class NeuralForecaster[P: Strict]:
         asked = there & known.any(1, keepdims=True) if self.sections else known
         return Places.at(*arrange(asked, sections=self.sections), asked, known, self.device)
 
-    def _learn(
-        self, inputs: Inputs, truth: Tensor, taught: Places, judged: Places | None
-    ) -> tuple[dict[str, JsonValue], dict[str, tuple[float, ...]]]:
-        """Train, and keep the weights of the last epoch or, with `patience`, the ones that did best with `judged`."""
-        training, parts = self.params.training, self.parts
+    def learn(self, lesson: Lesson) -> FitReport:
+        """Train, and keep the weights of the last epoch or, with `patience`, the ones that did best when judged."""
+        training, parts, taught = self.params.training, self.parts, lesson.taught
         weights = list(parts.parameters())
         drawn = min(taught.size(training.epoch_windows), len(taught.rows))
         per_epoch = -(-drawn // taught.size(training.batch))
         total = max(training.epochs * per_epoch, 1)
         optimizer = _optimizer(training, weights)
-        schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: training.pace((step + 1) / total))
+        schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda done: training.pace((done + 1) / total))
         curves: dict[str, list[float]] = {"loss": [], "gradient": []}
-        if judged is not None:
-            judged = judged.spread(training.epoch_windows)
-            curves["held_out"] = [self._average(inputs, truth, judged, self.loss.score)[0]]
+        if lesson.judged is not None:
+            curves["held_out"] = [self._average(lesson, lesson.judged, self.loss.score)[0]]
         kept, chosen, diverged = _copy(parts), 0, False
         for epoch in range(1, training.epochs + 1 if drawn else 1):
             parts.train()
             done = list[Tensor]()
             for part in taught.take(torch.randperm(len(taught.rows), device=self.device)[:drawn]).split(training.batch):
-                loss = self._mean(self._score(inputs, truth, part, self.loss.score), part)
+                loss = self._mean(self._score(lesson, part, self.loss.score), part)
                 optimizer.zero_grad(set_to_none=True)
-                loss.backward()  # pyright: ignore[reportUnknownMemberType]
+                backward(loss)
                 done += [loss.detach(), nn.utils.clip_grad_norm_(weights, training.clip or math.inf)]
-                optimizer.step()  # pyright: ignore[reportUnknownMemberType]
+                step(optimizer)
                 schedule.step()
-            seen: list[float] = torch.stack(done).tolist()
+            seen = numbers(torch.stack(done))
             curves["loss"].append(sum(seen[::2]) / per_epoch)
             curves["gradient"] += seen[1::2]
             diverged = not all(map(math.isfinite, seen))
             if diverged:  # the weights are lost, and the ones of the epoch before are still good
                 break
-            if judged is not None:
+            if lesson.judged is not None:
                 best = min(curves["held_out"])
-                curves["held_out"].append(self._average(inputs, truth, judged, self.loss.score)[0])
+                curves["held_out"].append(self._average(lesson, lesson.judged, self.loss.score)[0])
                 if not curves["held_out"][-1] < best:
                     if epoch - chosen >= (training.patience or 1):
                         break
@@ -130,10 +135,20 @@ class NeuralForecaster[P: Strict]:
             kept, chosen = _copy(parts), epoch
         parts.load_state_dict(kept)
         if self.loss.seen == "log" and chosen:
-            errors = self._average(inputs, truth, taught.spread(training.epoch_windows), mse_log)
-            self.head.half.copy_(torch.tensor(errors[1:]) / 2)
-        details: dict[str, JsonValue] = {"steps": len(curves["gradient"]), "epoch": chosen, "diverged": diverged}
-        return details, {name: tuple(values) for name, values in curves.items()}
+            errors = self._average(lesson, taught.spread(training.epoch_windows), mse_log)
+            self.head.owed.copy_(torch.tensor(errors[1:]) / 2)
+        return FitReport(
+            parameters=sum(each.numel() for each in weights),
+            details={
+                "windows": int(taught.known.sum()),
+                "steps": len(curves["gradient"]),
+                "epoch": chosen,
+                "diverged": diverged,
+            },
+            curves={name: tuple(values) for name, values in curves.items()},
+            precision="float32",
+            deterministic=self.device.type == "cpu",
+        )
 
     def _outlook(self, inputs: Inputs, at: Places) -> tuple[Tensor, Tensor, Tensor]:
         """State [B, width], log variance over each horizon [B, H] and the daily path that was corrected [B, 21]."""
@@ -141,10 +156,10 @@ class NeuralForecaster[P: Strict]:
         path, state = self.network(batch)
         return state, torch.logcumsumexp(path + batch.offset, dim=1)[:, self.ends], batch.offset
 
-    def _score(self, inputs: Inputs, truth: Tensor, at: Places, score: Callable[..., Tensor]) -> Tensor:
+    def _score(self, lesson: Lesson, at: Places, score: Callable[..., Tensor]) -> Tensor:
         """[S, W, H] the loss of each pair and horizon."""
-        state, log_variance, offset = self._outlook(inputs, at)
-        seen = truth[at.rows[:, None], at.columns].flatten(0, 1)
+        state, log_variance, offset = self._outlook(lesson.inputs, at)
+        seen = lesson.truth[at.rows[:, None], at.columns].flatten(0, 1)
         if self.loss.seen == "return":
             # in units of the volatility that the network corrects: a calm company and a session weigh as much as a
             # nervous one and a month
@@ -157,15 +172,13 @@ class NeuralForecaster[P: Strict]:
         return (scores.mean(-1) * at.known).sum() / at.known.sum() if self.sections else scores.mean()
 
     @torch.no_grad()
-    def _average(
-        self, inputs: Inputs, truth: Tensor, places: Places, score: Callable[..., Tensor]
-    ) -> tuple[float, ...]:
+    def _average(self, lesson: Lesson, places: Places, score: Callable[..., Tensor]) -> tuple[float, ...]:
         """Mean of a score over all these places, and over each horizon."""
         self.parts.eval()
         total = torch.zeros(len(HORIZONS), device=self.device)
         for part in places.split(self.params.training.batch):
-            total += (self._score(inputs, truth, part, score) * part.known[..., None]).sum((0, 1))
-        each: list[float] = (total / places.known.sum()).tolist()
+            total += (self._score(lesson, part, score) * part.known[..., None]).sum((0, 1))
+        each = numbers(total / places.known.sum())
         return sum(each) / len(each), *each
 
     @torch.inference_mode()

@@ -68,7 +68,7 @@ def crps_t(seen: Tensor, log_variance: Tensor, mean: Tensor, degrees: Tensor) ->
 def central_mass(z: Tensor, nu: Tensor) -> Tensor:
     """Probability between -z and z of a Student t, with the sign of z. PyTorch has neither it nor its slope.
 
-    With z = sqrt(nu) tan(a) the density becomes a power of a cosine over a short stretch, and 32 points are enough.
+    With z = sqrt(nu) tan(a) the density becomes a power of a cosine over a short stretch. 32 points give 8 decimals.
     """
     end = torch.atan(z / torch.sqrt(nu))
     far = REACH / torch.sqrt(nu - 1)

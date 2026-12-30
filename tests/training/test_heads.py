@@ -10,6 +10,7 @@ from scipy import integrate, stats
 
 from quantlab.contracts.forecasts import ALPHAS, LEVELS
 from quantlab.training import heads
+from quantlab.training._tensors import backward, set_seed
 from quantlab.training.interfaces import TrainingParams
 from quantlab.training.losses import LOSSES
 
@@ -48,7 +49,7 @@ def test_before_training_the_quantiles_are_the_ones_of_a_normal() -> None:
 def test_no_state_gives_an_impossible_distribution(name: str, state: list[float], size: float, seed: int) -> None:
     """Weights and states far beyond the ones of a healthy fit: the variance exists and the quantiles are in order."""
     head = LOSSES[name].head(WIDTH)
-    torch.manual_seed(seed)
+    set_seed(seed)
     for weights in head.parameters():
         torch.nn.init.normal_(weights)
     row, log_variance = torch.tensor([state], requires_grad=True), torch.full((1, 3), size)
@@ -60,7 +61,7 @@ def test_no_state_gives_an_impossible_distribution(name: str, state: list[float]
         assert (fields["degrees"] > heads.LEAST_DEGREES - 1e-6).all()
         assert (fields["shortfall"] <= fields["quantiles"][..., : len(ALPHAS)]).all()
     loss = LOSSES[name].score(torch.zeros(1, 3), **parts)
-    loss.sum().backward()
+    backward(loss.sum())
     assert row.grad is not None
     assert torch.isfinite(loss).all()
     assert torch.isfinite(row.grad).all()
@@ -69,12 +70,11 @@ def test_no_state_gives_an_impossible_distribution(name: str, state: list[float]
 @pytest.mark.parametrize("degrees", [3.0, 8.0])
 def test_the_quantiles_and_the_tail_of_a_t_are_its_own(degrees: float) -> None:
     scale = np.sqrt(4e-4 * (degrees - 2) / degrees)
-    truth = stats.t(degrees, 0.01, scale)
     parts = {"log_variance": np.log(4e-4), "mean": 0.01, "degrees": degrees}
     fields = heads.StudentT(WIDTH).fields({name: torch.full((1, 3), value) for name, value in parts.items()})
-    np.testing.assert_allclose(fields["quantiles"][0, 0], truth.ppf(LEVELS), rtol=1e-4)
+    np.testing.assert_allclose(fields["quantiles"][0, 0], stats.t.ppf(LEVELS, degrees, 0.01, scale), rtol=1e-4)
     for place, alpha in enumerate(ALPHAS):
-        below, _ = integrate.quad(truth.ppf, 0, alpha)
+        below, _ = integrate.quad(lambda level: stats.t.ppf(level, degrees, 0.01, scale), 0, alpha)
         assert fields["shortfall"][0, 0, place] == pytest.approx(below / alpha, rel=1e-4)
 
 
@@ -92,7 +92,7 @@ def test_the_tail_of_a_normal_is_its_own() -> None:
 def test_the_quantiles_have_the_variance_and_the_mean_that_go_next_to_them(seed: int) -> None:
     """The variance of a network that only learns quantiles is the one that they imply, not a number of its own."""
     head = heads.Quantiles(WIDTH)
-    torch.manual_seed(seed)
+    set_seed(seed)
     for weights in head.parameters():
         torch.nn.init.normal_(weights)
     fields = said(head, [0.3, -0.2, 0.1, 0.4], np.log(4e-4).item())
