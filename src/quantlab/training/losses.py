@@ -58,7 +58,7 @@ def nll_t(seen: Tensor, log_variance: Tensor, mean: Tensor, degrees: Tensor) -> 
 
 
 def crps_t(seen: Tensor, log_variance: Tensor, mean: Tensor, degrees: Tensor) -> Tensor:
-    """Closed form of Jordan, Krüger and Lerch (2019): the area between the distribution and the step at `seen`."""
+    """Closed form of Jordan, Krüger and Lerch (2018): the area between the distribution and the step at `seen`."""
     size, z, nu = _standard(seen, log_variance, mean, degrees)
     spread = 2 * torch.sqrt(nu) / (nu - 1) * torch.exp(_log_beta(nu - 0.5) - 2 * _log_beta(nu / 2))
     near = 2 * torch.exp(_log_density(z, nu)) * (nu + z**2) / (nu - 1)

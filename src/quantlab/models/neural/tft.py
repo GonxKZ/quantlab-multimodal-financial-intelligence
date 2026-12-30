@@ -1,4 +1,4 @@
-"""Temporal fusion transformer (Lim et al., 2021): it weighs its inputs, reads them in order and then asks the past.
+"""Temporal fusion transformer (Lim et al., 2019): it weighs its inputs, reads them in order and then asks the past.
 
 It knows three kinds of input: the past sessions, the timetable of the next ones, which is announced, and slow variables
 that count as fixed for one forecast.
