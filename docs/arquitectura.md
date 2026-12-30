@@ -2,13 +2,15 @@
 
 Este documento cuenta cómo está hecho QuantLab y por qué. Empieza por las reglas que ordenan el diseño, sigue con los módulos y acaba con lo que queda guardado en el disco. Las decisiones que costó tomar tienen su propia página en [adr/](adr/).
 
-## Cinco reglas que el código impone
+## Cinco reglas
+
+El código impone las cuatro primeras. La quinta hoy solo se aplica en `quantlab demo`.
 
 1. **Nada se usa antes de tiempo.** Quien lee una tabla dice para qué instante, y recibe solo las filas que ya se conocían entonces.
 2. **El futuro no está en memoria.** Para ajustar un modelo, el panel se recorta en la fecha del ajuste; para predecir un bloque de fechas, en la última de ellas. Un modelo con un fallo aún podría mirar adelante dentro del bloque. Por eso cada bloque repite una fecha al azar con el panel cortado ahí, y si el número cambia lanza `LookAheadError`.
 3. **Quién va a entrar en el universo también es futuro.** El panel tiene una columna por cada activo que pertenece al universo en algún momento. Un modelo común a todos aprende solo de los días en que cada activo ya pertenecía.
 4. **La prueba está sellada.** Pedir un pronóstico del último tramo lanza `SealedPeriodError` si no hay un plan abierto. Lo explica [la decisión 2](adr/0002-protocolo-fijo-y-prueba-sellada.md).
-5. **Los que se comparan se puntúan en las mismas filas y con la misma verdad.** Si un método no da un número en una fila, esa fila sale para todos.
+5. **Los que se comparan se puntúan en las mismas filas y con la misma verdad.** Si un método no da un número en una fila, esa fila sale para todos. Falta la orden que puntuará un estudio entero, que es donde más importa.
 
 ## Los módulos
 
@@ -114,4 +116,4 @@ Las pruebas están en `tests/test_synthetic.py` y `tests/test_contracts.py`.
 
 ## El núcleo en C++
 
-Python no llega en un solo sitio: ajustar GARCH, un modelo en el que la varianza de cada día depende de la del anterior y que por eso no se puede calcular de una vez para todas las fechas. `native/garch.cpp` lo ajusta con BFGS, un método que sigue la pendiente de la verosimilitud, con la pendiente exacta. Se compila con pybind11 dentro del paquete, con los avisos como errores. El CI lo prueba con AddressSanitizer, que detecta accesos fuera de sitio, y con UBSan, que detecta operaciones sin definir. `tests/native/test_garch_and_arch.py` compara sus resultados con los de `arch`.
+Python no llega en un solo sitio: ajustar GARCH, un modelo en el que la varianza de cada día depende de la del anterior y que por eso no se puede calcular de una vez para todas las fechas. `native/garch.cpp` lo ajusta con BFGS, un método que sigue la pendiente de la verosimilitud, con la pendiente exacta. Se compila con pybind11 dentro del paquete, con los avisos como errores. El CI lo prueba con AddressSanitizer, que detecta accesos fuera de sitio, y con UBSan, que detecta operaciones sin definir. `tests/native/test_garch_and_arch.py` comprueba que en un punto da la misma verosimilitud que `arch`; no compara los ajustes de los dos. Que el ajuste acierta se prueba en `tests/native/test_garch.py`, con series inventadas de parámetros conocidos.
